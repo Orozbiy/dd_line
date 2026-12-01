@@ -137,6 +137,43 @@ class _CategoryListState extends State<CategoryList> {
     final inactiveBg    = isDark ? const Color(0xFF2C2C2C) : AppColors.grey100;
     final inactiveColor = isDark ? AppColors.grey400 : AppColors.grey600;
 
+    // ── Баскычтардын кеңдиги: активдүүсү кеңейет, калгандары кичирейет ──
+    final isCatActive = _selectedCategoryId != null;
+    final isNewActive = _filterMode == ProductFilterMode.newest;
+    final isPopActive = _filterMode == ProductFilterMode.popular;
+    final rowW = MediaQuery.of(context).size.width - 12 - 10; // четтери+аралык
+    const activeWeight = 1.3;
+    final weights = [
+      isCatActive ? activeWeight : 1.0,
+      isNewActive ? activeWeight : 1.0,
+      isPopActive ? activeWeight : 1.0,
+    ];
+    final wSum = weights.reduce((a, b) => a + b);
+    final widths = weights.map((w) => rowW * w / wSum).toList();
+    final minW = widths.reduce((a, b) => a < b ? a : b);
+
+    // ── Текст бирдей өлчөмдө: эң кууш баскычка эң узун жазуу батканча ──
+    final availW = minW - 28 - 4;
+    double pillFont = 14;
+    for (final s in [
+      loc.get('cat_label'),
+      loc.get('cat_newest'),
+      loc.get('cat_popular'),
+    ]) {
+      final tp = TextPainter(
+        text: TextSpan(
+            text: s,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      if (tp.width > availW) {
+        final f = 14 * availW / tp.width;
+        if (f < pillFont) pillFont = f;
+      }
+    }
+    pillFont = pillFont.clamp(10.0, 14.0).toDouble();
+
     final activeCatColor = cat != null
         ? Color(int.parse('0xFF${cat.color}'))
         : AppColors.primary;
@@ -148,13 +185,17 @@ class _CategoryListState extends State<CategoryList> {
         // 1-ДЕҢГЭЭЛ: Негизги категория + Filter pills
         // ══════════════════════════════════════════
         SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 52,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: TweenAnimationBuilder<double>(
+            tween: Tween<double>(end: pillFont),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (context, f, _) => Row(
             children: [
-              _PillButton(
+              _AnimW(width: widths[0], child: _PillButton(
+                fontSize: f,
                 icon: Icons.grid_view_rounded,
                 emoji: cat?.icon,
                 imageAsset: 'assets/icons/icon_category_3d.png',
@@ -168,9 +209,10 @@ class _CategoryListState extends State<CategoryList> {
                 inactiveColor: inactiveColor,
                 showClose: _selectedCategoryId != null,
                 onTap: _openCategorySheet,
-              ),
-              const SizedBox(width: 8),
-              _PillButton(
+              )),
+              const SizedBox(width: 5),
+              _AnimW(width: widths[1], child: _PillButton(
+                fontSize: f,
                 icon: Icons.fiber_new_rounded,
                 imageAsset: 'assets/icons/icon_new_products_3d.png',
                 label: loc.get('cat_newest'),
@@ -179,9 +221,10 @@ class _CategoryListState extends State<CategoryList> {
                 inactiveBg: inactiveBg,
                 inactiveColor: inactiveColor,
                 onTap: () => _setFilterMode(ProductFilterMode.newest),
-              ),
-              const SizedBox(width: 8),
-              _PillButton(
+              )),
+              const SizedBox(width: 5),
+              _AnimW(width: widths[2], child: _PillButton(
+                fontSize: f,
                 icon: Icons.trending_up_rounded,
                 imageAsset: 'assets/icons/icon_popular_3d.png',
                 label: loc.get('cat_popular'),
@@ -190,9 +233,9 @@ class _CategoryListState extends State<CategoryList> {
                 inactiveBg: inactiveBg,
                 inactiveColor: inactiveColor,
                 onTap: () => _setFilterMode(ProductFilterMode.popular),
-              ),
+              )),
             ],
-          ),
+          ))),
         ),
 
         // ══════════════════════════════════════════
@@ -236,6 +279,20 @@ class _CategoryListState extends State<CategoryList> {
   }
 }
 
+class _AnimW extends StatelessWidget {
+  final double width;
+  final Widget child;
+  const _AnimW({required this.width, required this.child});
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        width: width,
+        child: child,
+      );
+}
+
 // ══════════════════════════════════════════════════════════
 // Pill баскычы (1-деңгээл)
 // ══════════════════════════════════════════════════════════
@@ -250,9 +307,11 @@ class _PillButton extends StatelessWidget {
   final Color inactiveBg;
   final Color inactiveColor;
   final bool showClose;
+  final double fontSize;
   final VoidCallback onTap;
 
   const _PillButton({
+    required this.fontSize,
     required this.icon,
     this.emoji,
     this.imageAsset,
@@ -283,11 +342,11 @@ class _PillButton extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        height: 40,
+        height: 48,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: isActive ? activeBg : inactiveBgC,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: isActive ? activeBorder : inactiveBorderC,
             width: isActive ? 1.5 : 1.0,
@@ -317,37 +376,45 @@ class _PillButton extends StatelessWidget {
                   child: Image.asset(imageAsset!, fit: BoxFit.contain),
                 ),
               ),
+            // ── Текст сүрөттүн үстүнөн, бир сапта жазылат ──
             Padding(
               padding: EdgeInsets.only(
                 left: imageAsset != null && !(isActive && emoji != null)
-                    ? 34
-                    : 14,
-                right: 14,
+                    ? 28
+                    : 8,
+                right: 4,
               ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
+                mainAxisSize: MainAxisSize.max,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  if (isActive && emoji != null)
-                    Text(emoji!, style: const TextStyle(fontSize: 14))
-                  else if (imageAsset == null)
-                    Icon(icon,
-                        size: 16,
-                        color: isActive ? activeTextC : inactiveTextC),
-                  if (isActive && emoji != null || imageAsset == null)
+                  if (isActive && emoji != null) ...[
+                    Text(emoji!, style: const TextStyle(fontSize: 16)),
                     const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: AppTextStyles.labelLarge.copyWith(
-                      color: isActive ? activeTextC : inactiveTextC,
-                      fontSize: 13,
-                      fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+                  ] else if (imageAsset == null) ...[
+                    Icon(icon,
+                        size: 18,
+                        color: isActive ? activeTextC : inactiveTextC),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.labelLarge.copyWith(
+                        color: isActive ? activeTextC : inactiveTextC,
+                        fontSize: fontSize,
+                        fontWeight:
+                            isActive ? FontWeight.w700 : FontWeight.w600,
+                      ),
                     ),
                   ),
                   if (showClose) ...[
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 3),
                     Icon(Icons.close_rounded,
-                        size: 14,
-                        color: activeTextC.withOpacity(0.8)),
+                        size: 14, color: activeTextC.withOpacity(0.8)),
                   ],
                 ],
               ),

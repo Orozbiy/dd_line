@@ -99,7 +99,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   ];
 
   static Color _colorFromName(String name) {
-    final n = name.trim().toLowerCase();
+    final n = name.trim().toLowerCase().replaceAll('ё', 'е');
     const map = <String, Color>{
       'кызыл': Color(0xFFE53935),
       'кок': Color(0xFF1E88E5),
@@ -155,7 +155,56 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
       'coral': Color(0xFFFF6347),
       'turquoise': Color(0xFF40E0D0),
     };
-    return map[n] ?? const Color(0xFF9E9E9E);
+    final exact = map[n];
+    if (exact != null) return exact;
+
+    // Модификаторлор: кочкул/тёмно-... же ачык/светло-...
+    final isDarkMod = RegExp(r'(темн|кочкул|күңүрт|кунурт|dark|deep)').hasMatch(n);
+    final isLightMod = RegExp(r'(светл|ачык|light|pale)').hasMatch(n);
+
+    // Түс сөздөрүн таап алуу (сөз башы боюнча, мисалы "красная" → "красн")
+    const stems = <String, Color>{
+      'красн': Color(0xFFE53935), 'кызыл': Color(0xFFE53935),
+      'син': Color(0xFF1E88E5), 'көк': Color(0xFF1E88E5), 'кок': Color(0xFF1E88E5),
+      'зелен': Color(0xFF43A047), 'жашыл': Color(0xFF43A047),
+      'желт': Color(0xFFFDD835), 'жолт': Color(0xFFFDD835), 'сары': Color(0xFFFDD835),
+      'черн': Color(0xFF212121), 'кара': Color(0xFF212121),
+      'бел': Color(0xFFF5F5F5), 'ак': Color(0xFFF5F5F5),
+      'сер': Color(0xFF9E9E9E), 'боз': Color(0xFF9E9E9E),
+      'коричнев': Color(0xFF795548), 'күрөң': Color(0xFF795548), 'курон': Color(0xFF795548),
+      'розов': Color(0xFFE91E63), 'кызгылт': Color(0xFFE91E63),
+      'оранж': Color(0xFFFF9800), 'нарынж': Color(0xFFFF9800),
+      'фиолет': Color(0xFF9C27B0), 'күлгүн': Color(0xFF9C27B0),
+      'голуб': Color(0xFF03A9F4), 'бирюз': Color(0xFF40E0D0),
+      'золот': Color(0xFFFFD700), 'алтын': Color(0xFFFFD700),
+      'серебр': Color(0xFFC0C0C0), 'күмүш': Color(0xFFC0C0C0),
+      'беж': Color(0xFFF5DEB3), 'бордов': Color(0xFF800000),
+      'хаки': Color(0xFF808000), 'салат': Color(0xFF9CCC65),
+    };
+    Color? base;
+    final tokens = n.split(RegExp(r'[^a-zа-яөүңһ]+')).where((x) => x.isNotEmpty);
+    for (final tk in tokens.toList().reversed) {
+      for (final entry in stems.entries) {
+        final k = entry.key;
+        final hit = k.length <= 2 ? tk == k : tk.startsWith(k);
+        if (hit) {
+          base = entry.value;
+          break;
+        }
+      }
+      if (base != null) break;
+    }
+    if (base == null) return const Color(0xFF9E9E9E);
+    final hsl = HSLColor.fromColor(base);
+    if (isDarkMod) {
+      return hsl.withLightness((hsl.lightness * 0.55).clamp(0.05, 1.0)).toColor();
+    }
+    if (isLightMod) {
+      return hsl
+          .withLightness((hsl.lightness + (1 - hsl.lightness) * 0.5).clamp(0.0, 0.95))
+          .toColor();
+    }
+    return base;
   }
 
   @override
@@ -595,9 +644,15 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 10,
+                        LayoutBuilder(builder: (context, cons) {
+                          final maxLen = widget.availableSizes
+                              .fold<int>(0, (m, s) => s.length > m ? s.length : m);
+                          final cols = maxLen > 6 ? 3 : (maxLen > 3 ? 4 : 5);
+                          const gap = 10.0;
+                          final itemW = (cons.maxWidth - gap * (cols - 1)) / cols;
+                          return Wrap(
+                          spacing: gap,
+                          runSpacing: gap,
                           children: widget.availableSizes.map((size) {
                             final isSelected = _selectedSizes.contains(size);
                             return GestureDetector(
@@ -612,9 +667,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                               },
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 200),
-                                constraints: const BoxConstraints(minWidth: 56),
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                width: itemW,
+                                height: 44,
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
                                 decoration: BoxDecoration(
                                   color: isSelected
                                       ? AppColors.primary
@@ -634,6 +689,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                                 child: Center(
                                   child: Text(
                                     size,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: AppTextStyles.labelLarge.copyWith(
                                       color: isSelected ? Colors.white : textColor,
                                     ),
@@ -642,7 +699,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                               ),
                             );
                           }).toList(),
-                        ),
+                        );
+                        }),
                         const SizedBox(height: 20),
                         Divider(color: dividerColor),
                         const SizedBox(height: 20),

@@ -1,13 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'dart:math';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/app_localizations.dart';
+import '../../../core/dd_image_cache.dart';
 import '../../../core/supabase_client.dart';
 import '../../../data/models/product_model.dart';
-import '../../../core/dd_image_cache.dart';
 
 String _thumbUrl(String url, {int width = 280}) {
   if (url.isEmpty) return url;
@@ -20,11 +19,15 @@ String _thumbUrl(String url, {int width = 280}) {
 /// Бир жолу жүктөлөт — андан ары чексиз "жүктөлүп" тура бербейт.
 class RecommendedProductsSection extends StatefulWidget {
   final String currentProductId;
+
+  /// Ушул сатуучунун (дүкөндүн) товарлары гана көрсөтүлөт
+  final String shopId;
   final Widget Function(ProductModel product)? productBuilder;
 
   const RecommendedProductsSection({
     super.key,
     required this.currentProductId,
+    required this.shopId,
     this.productBuilder,
   });
 
@@ -37,14 +40,13 @@ class _RecommendedProductsSectionState
     extends State<RecommendedProductsSection> {
   final List<ProductModel> _products = [];
   bool _loading = true;
-  final _rnd = Random();
   // ── Бир жолу жүктөлүп, аралаштырылып, ушул өлчөмдө көрсөтүлөт.
   // Мурда "акырына жакындаганда дагы жүктөө" логикасы бар эле, бирок
   // GridView.builder shrinkWrap:true болгондуктан бардык элементтер
   // дароо курулат да, шарт ар бир rebuild'де кайра туура келип,
   // чексиз сурам чынжырын (жана "түбөлүк жүктөлүп" турган UI'ду)
   // жаратчу. Андыктан эми бир жолу гана, чектелген санда жүктөйбүз.
-  static const int _maxItems = 40;
+  static const int _maxItems = 50;
 
   @override
   void initState() {
@@ -53,26 +55,30 @@ class _RecommendedProductsSectionState
   }
 
   Future<void> _load() async {
+    if (widget.shopId.isEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     try {
       final data = await supabase
           .from('products')
           .select('*, stores(store_name)')
           .eq('is_active', true)
+          .eq('store_id', widget.shopId)
           .neq('id', widget.currentProductId)
           .order('created_at', ascending: false)
-          .limit(200);
+          .limit(_maxItems);
 
       final list = (data as List)
           .cast<Map<String, dynamic>>()
           .map((row) => ProductModel.fromMap(row))
-          .toList()
-        ..shuffle(_rnd);
+          .toList();
 
       if (mounted) {
         setState(() {
           _products
             ..clear()
-            ..addAll(list.take(_maxItems));
+            ..addAll(list);
         });
       }
     } catch (e) {
@@ -96,13 +102,13 @@ class _RecommendedProductsSectionState
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded,
+              const Icon(Icons.storefront_rounded,
                   size: 18, color: AppColors.primary),
               const SizedBox(width: 6),
               Text(
                 loc.locale.languageCode == 'ru'
-                    ? 'Рекомендуем'
-                    : 'Сунушталгандар',
+                    ? 'Товары продавца'
+                    : 'Сатуучунун товарлары',
                 style: AppTextStyles.headingMedium,
               ),
             ],
@@ -265,8 +271,8 @@ class _RecommendedCard extends StatelessWidget {
                   ] else
                     Text(
                       '${product.price.toStringAsFixed(0)} $cur',
-                      style: AppTextStyles.labelLarge.copyWith(
-                          color: AppColors.primary, fontSize: 17),
+                      style: AppTextStyles.labelLarge
+                          .copyWith(color: AppColors.primary, fontSize: 17),
                     ),
                   if ((product.rating ?? 0) > 0) ...[
                     const SizedBox(height: 4),
@@ -282,8 +288,8 @@ class _RecommendedCard extends StatelessWidget {
                       if ((product.ratingCount ?? 0) > 0)
                         Text(
                           ' (${product.ratingCount})',
-                          style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.grey400, fontSize: 16),
+                          style: AppTextStyles.labelSmall
+                              .copyWith(color: AppColors.grey400, fontSize: 16),
                         ),
                     ]),
                   ],

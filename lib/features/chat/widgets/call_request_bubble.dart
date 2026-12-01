@@ -28,12 +28,7 @@ class CallRequestBubble extends StatelessWidget {
         'p_message_id': message.id,
         'p_status': status,
       });
-      if (status == 'accepted' && myPhone.isNotEmpty) {
-        final uri = Uri.parse('tel:$myPhone');
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri);
-        }
-      }
+      // Кабыл алганда сатуучу эч кимге чалбайт: кардарда "Чалуу" баскычы чыгат.
     } catch (e) {
       debugPrint('❌ call_status жаңыртуу ката: $e');
       if (ctx.mounted) {
@@ -51,6 +46,7 @@ class CallRequestBubble extends StatelessWidget {
     final pending = message.isCallPending;
     final accepted = message.isCallAccepted;
     final declined = message.isCallDeclined;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -72,7 +68,7 @@ class CallRequestBubble extends StatelessWidget {
             child: Container(
               constraints: const BoxConstraints(maxWidth: 260),
               decoration: BoxDecoration(
-                color: _bgColor(accepted, declined).withValues(alpha: 0.55),
+                color: _bgColor(accepted, declined, isDark),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -112,14 +108,16 @@ class CallRequestBubble extends StatelessWidget {
                               Text(
                                 _title(loc, accepted, declined),
                                 style: AppTextStyles.labelLarge.copyWith(
-                                  color: _titleColor(accepted, declined),
+                                  color: _titleColor(accepted, declined, isDark),
                                 ),
                               ),
                               Text(
                                 message.formattedTime,
                                 style: AppTextStyles.labelSmall.copyWith(
-                                  color: AppColors.grey400,
-                                  fontSize: 13,
+                                  color: isDark
+                                      ? const Color(0xFFB8B8B8)
+                                      : AppColors.grey600,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
@@ -145,8 +143,7 @@ class CallRequestBubble extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
-                            color:
-                                accepted ? AppColors.success : AppColors.error,
+                            color: _statusColor(accepted, isDark),
                           ),
                         ),
                       ),
@@ -155,9 +152,10 @@ class CallRequestBubble extends StatelessWidget {
                         GestureDetector(
                           onTap: () async {
                             if (myPhone.isNotEmpty) {
-                              final uri = Uri.parse('tel:$myPhone');
-                              if (await canLaunchUrl(uri)) {
-                                await launchUrl(uri);
+                              try {
+                                await launchUrl(Uri.parse('tel:$myPhone'));
+                              } catch (e) {
+                                debugPrint('❌ чалуу ката: $e');
                               }
                             }
                           },
@@ -184,7 +182,9 @@ class CallRequestBubble extends StatelessWidget {
                     ],
                     if (isSeller && !isMe && pending) ...[
                       const SizedBox(height: 10),
-                      const Divider(height: 1, color: AppColors.grey200),
+                      Divider(
+                          height: 1,
+                          color: isDark ? Colors.white24 : AppColors.grey200),
                       const SizedBox(height: 10),
                       Row(
                         children: [
@@ -207,10 +207,12 @@ class CallRequestBubble extends StatelessWidget {
                                 child: Center(
                                   child: Text(
                                     loc.get('call_request_decline_btn'),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.error,
+                                      color: isDark
+                                          ? const Color(0xFFF87171)
+                                          : AppColors.error,
                                     ),
                                   ),
                                 ),
@@ -264,10 +266,23 @@ class CallRequestBubble extends StatelessWidget {
         : loc.get('call_request_received');
   }
 
-  Color _bgColor(bool accepted, bool declined) {
-    if (accepted) return const Color(0xFFEEFFF5);
-    if (declined) return const Color(0xFFFFEEEE);
-    return isMe ? const Color(0xFFEEF4FF) : Colors.white;
+  // Фон: күндүзгү режимде ачык, түнкүдө кара-көк. Текст дайыма контраст.
+  Color _bgColor(bool accepted, bool declined, bool isDark) {
+    if (isDark) {
+      if (accepted) return const Color(0xF2123222);
+      if (declined) return const Color(0xF23A1B1B);
+      return isMe ? const Color(0xF21C2B45) : const Color(0xF2262626);
+    }
+    if (accepted) return const Color(0xF2EEFFF5);
+    if (declined) return const Color(0xF2FFEEEE);
+    return isMe ? const Color(0xF2EEF4FF) : const Color(0xF2FFFFFF);
+  }
+
+  Color _statusColor(bool accepted, bool isDark) {
+    if (isDark) {
+      return accepted ? const Color(0xFF4ADE80) : const Color(0xFFF87171);
+    }
+    return accepted ? AppColors.success : AppColors.error;
   }
 
   Color _borderColor(bool accepted, bool declined) {
@@ -294,9 +309,13 @@ class CallRequestBubble extends StatelessWidget {
     return AppColors.primary;
   }
 
-  Color _titleColor(bool accepted, bool declined) {
-    if (accepted) return AppColors.success;
-    if (declined) return AppColors.error;
-    return AppColors.black;
+  Color _titleColor(bool accepted, bool declined, bool isDark) {
+    if (accepted) {
+      return isDark ? const Color(0xFF4ADE80) : AppColors.success;
+    }
+    if (declined) {
+      return isDark ? const Color(0xFFF87171) : AppColors.error;
+    }
+    return isDark ? Colors.white : AppColors.black;
   }
 }

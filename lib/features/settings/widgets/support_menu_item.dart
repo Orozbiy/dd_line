@@ -7,7 +7,7 @@ import '../../../core/app_localizations.dart';
 class SupportMenuItem extends StatelessWidget {
   const SupportMenuItem({super.key});
 
-  static const String _supportEmail = 'orozbijhodzebekov@gmail.com';
+  static const String _supportEmail = 'orozbijhodjebekov@gmail.com';
 
   Future<void> _openSupport(BuildContext context) async {
     final loc = AppLocalizations.of(context);

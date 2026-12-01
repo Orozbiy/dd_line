@@ -26,8 +26,13 @@ class UpdateChecker {
           .eq('id', 1)
           .single();
 
-      final latestVersion = data['latest_version'] as String;
-      final minVersion    = data['min_version'] as String;
+      // Платформага өзүнчө версия: iPhone үчүн ios_* тилкелери (бош болсо —
+      // жалпы latest_version / min_version колдонулат), Android — жалпы тилке.
+      final isIos = Platform.isIOS;
+      final latestVersion = (isIos ? data['ios_latest_version'] as String? : null) ??
+          data['latest_version'] as String;
+      final minVersion = (isIos ? data['ios_min_version'] as String? : null) ??
+          data['min_version'] as String;
       final storeUrl      = Platform.isIOS
           ? (data['app_store_url'] as String? ?? data['play_store_url'] as String)
           : data['play_store_url'] as String;

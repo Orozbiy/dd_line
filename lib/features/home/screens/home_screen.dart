@@ -13,7 +13,6 @@ import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart';
 import '../../../core/utils/favorites_manager.dart';
 import '../../../data/models/product_model.dart';
-import '../../admin/screens/admin_login_screen.dart';
 import '../../chat/models/chat_model.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import '../../chat/services/chat_service.dart';
@@ -23,6 +22,7 @@ import '../../notifications/screens/notifications_screen.dart';
 import '../../product_detail/screens/product_detail_screen.dart';
 import '../../seller/screens/seller_dashboard_screen.dart';
 import '../../seller/screens/seller_entrance_screen.dart';
+import '../../seller/screens/seller_login_screen.dart';
 import '../../settings/screens/settings_screen.dart';
 import '../constants/home_colors.dart';
 import '../screens/favorites_screen.dart';
@@ -59,9 +59,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String _selectedCategoryId = '';
   final fav = FavoritesManager();
 
-  int _adminTapCount = 0;
   int _currentTab = tabHome;
-  DateTime? _lastTapTime;
+
+  // Табдар биринчи жолу ачылганда гана курулат (же фондо жайлап даярдалат) —
+  // баары бир учурда курулуп, тиркеме жайыраак ачылып калбашы үчүн.
+  final Set<int> _builtTabs = {tabHome};
 
   int _favCount = 0;
   int _totalUnreadChat = 0;
@@ -129,6 +131,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadProducts(); // ← бул бар
+    _warmUpTabs();
     _favCount = fav.count;
     _checkUnread();
     fav.addListener(_onFavChanged);
@@ -213,9 +216,39 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  // Башкы бет ачылып, биринчи кадрлар чыккандан кийин калган табдарды
+  // (Карта — талап боюнча гана) бирден фондо даярдайт: тез кирүү үчүн.
+  void _warmUpTabs() {
+    const order = <List<int>>[
+      [tabFavorites, 1400],
+      [tabSettings, 2000],
+      [tabChat, 2600],
+    ];
+    for (final item in order) {
+      final tab = item[0];
+      Future.delayed(Duration(milliseconds: item[1]), () {
+        if (!mounted || _builtTabs.contains(tab)) return;
+        setState(() => _builtTabs.add(tab));
+      });
+    }
+  }
+
+  // Бир таб: курулмаган болсо бош; жашыруун болсо анимациялары токтойт
+  Widget _tabSlot(int tab, Widget Function() build) {
+    final active = _currentTab == tab;
+    return Offstage(
+      offstage: !active,
+      child: TickerMode(
+        enabled: active,
+        child: _builtTabs.contains(tab) ? build() : const SizedBox.shrink(),
+      ),
+    );
+  }
+
   void _switchTab(int tab) {
     if (_currentTab == tab) return;
     setState(() {
+      _builtTabs.add(tab);
       _currentTab = tab;
       _navVisible = true;
       _titleVisible = true;
@@ -272,8 +305,8 @@ class _HomeScreenState extends State<HomeScreen> {
         limit: _pageSize,
         offset: 0,
       );
-      _hasMore = products.length == _pageSize;
-      _offset = products.length;
+      _hasMore = ProductRepository.instance.lastRawCount >= _pageSize;
+      _offset = ProductRepository.instance.lastRawCount;
       if (mounted)
         setState(() {
           allProducts = products;
@@ -356,8 +389,14 @@ class _HomeScreenState extends State<HomeScreen> {
         );
         newProducts.shuffle();
       }
-      _hasMore = newProducts.length == _pageSize;
-      _offset += newProducts.length;
+      if (_filterMode == ProductFilterMode.all) {
+        _hasMore = newProducts.length == _pageSize;
+        _offset += newProducts.length;
+      } else {
+        final raw = ProductRepository.instance.lastRawCount;
+        _hasMore = raw >= _pageSize;
+        _offset += raw;
+      }
       if (newProducts.isNotEmpty && mounted) {
         allProducts.addAll(newProducts);
         _applyFilters();
@@ -708,22 +747,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _onTitleTap() {
-    final now = DateTime.now();
-    if (_lastTapTime == null ||
-        now.difference(_lastTapTime!) > const Duration(seconds: 2)) {
-      _adminTapCount = 1;
-    } else {
-      _adminTapCount++;
-    }
-    _lastTapTime = now;
-    if (_adminTapCount >= 15) {
-      _adminTapCount = 0;
-      Navigator.push(
-          context, MaterialPageRoute(builder: (_) => const AdminLoginScreen()));
-    }
-  }
-
   String _filterModeLabel(AppLocalizations loc) {
     switch (_filterMode) {
       case ProductFilterMode.newest:
@@ -770,8 +793,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final appBarColor = isDark ? HomeColors.card : Colors.white;
 
     // ── Search + CategoryList бийиктиги (туруктуу sticky блок) ──
-    // search(44+8padding) + divider(1) + pills(44) = ~97
-    const double _searchCatH = 97.0;
+    // search(44+8padding) + divider(1) + pills(52) = ~105
+    const double _searchCatH = 105.0;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measureHeader();
@@ -1043,7 +1066,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                               context,
                                               MaterialPageRoute(
                                                 builder: (_) =>
-                                                    const SellerEntranceScreen(),
+                                                    (supabase.auth.currentUser?.email
+                                                                ?.endsWith('@dd-online-seller.local') ??
+                                                            false)
+                                                        ? const SellerLoginScreen()
+                                                        : const SellerEntranceScreen(),
                                               ));
                                         }
                                         if (mounted) setState(() {});
@@ -1077,7 +1104,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                     // DD Online логотипи
                                     Expanded(
                                       child: GestureDetector(
-                                        onTap: _onTitleTap,
                                         child: Center(
                                           child: ShaderMask(
                                             shaderCallback: (bounds) =>
@@ -1274,22 +1300,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     offstage: _currentTab != tabHome,
                     child: _buildHomeTab(loc, isDark),
                   ),
-                  Offstage(
-                    offstage: _currentTab != tabChat,
-                    child: const ChatListScreen(isSeller: false),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabMap,
-                    child: const MapScreen(),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabFavorites,
-                    child: const FavoritesScreen(),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabSettings,
-                    child: const SettingsScreen(),
-                  ),
+                  _tabSlot(tabChat, () => const ChatListScreen(isSeller: false)),
+                  _tabSlot(tabMap, () => const MapScreen()),
+                  _tabSlot(tabFavorites, () => const FavoritesScreen()),
+                  _tabSlot(tabSettings, () => const SettingsScreen()),
                 ],
               ),
             ),

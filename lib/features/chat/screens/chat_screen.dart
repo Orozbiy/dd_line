@@ -1,3 +1,5 @@
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/utils/auth_guard.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -94,6 +96,7 @@ class _ChatScreenState extends State<ChatScreen> {
   String _myDisplayName = '';
   String _receiverDisplayName = '';
   String _sellerPhone = '';
+  String _sellerCallMode = 'direct'; // 'direct' | 'request'
   String get _cacheKey => 'messages_${widget.chatId}';
 
   // ── Бул колдонуучу ГАНА жашырган билдирүүлөр (локалдык, экинчи
@@ -336,6 +339,7 @@ class _ChatScreenState extends State<ChatScreen> {
             .maybeSingle();
         if (phoneRow != null && mounted)
           setState(() => _sellerPhone = phoneRow['phone'] as String? ?? '');
+        await _loadSellerCallMode();
       }
     } catch (e) {
       debugPrint('⚠️ _loadMyName ката: $e');
@@ -401,6 +405,48 @@ Future<void> _markRead() async {
   // ════════════════════════════════════════════════════
   // ЧАЛУУ ӨТҮНҮЧҮ
   // ════════════════════════════════════════════════════
+
+  // Сатуучунун чалуу режими: 'direct' (демейки) же 'request'.
+  // Колонка/маалымат жок болсо — 'direct'.
+  Future<void> _loadSellerCallMode() async {
+    try {
+      final row = await supabase
+          .from('profiles')
+          .select('call_mode')
+          .eq('id', widget.sellerId)
+          .maybeSingle();
+      final mode = row?['call_mode'] as String?;
+      if (mounted) {
+        setState(
+            () => _sellerCallMode = mode == 'request' ? 'request' : 'direct');
+      }
+    } catch (_) {}
+  }
+
+  // Чалуу баскычы: режимге жараша түз чалат же өтүнүч жиберет
+  Future<void> _onCallPressed() async {
+    // Эң жаңы режимди алабыз (сатуучу өзгөртүп койгон болушу мүмкүн)
+    await _loadSellerCallMode();
+    if (!mounted) return;
+    if (_sellerCallMode == 'request') {
+      await _sendCallRequest();
+      return;
+    }
+    final loc = AppLocalizations.of(context);
+    final phone = _sellerPhone.trim();
+    if (phone.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(loc.get('call_request_error')),
+        backgroundColor: AppColors.warning,
+      ));
+      return;
+    }
+    try {
+      await launchUrl(Uri.parse('tel:$phone'));
+    } catch (e) {
+      debugPrint('❌ чалуу ката: $e');
+    }
+  }
 
   Future<void> _sendCallRequest() async {
     final loc = AppLocalizations.of(context);
@@ -473,14 +519,24 @@ Future<void> _markRead() async {
 
     if (confirm != true) return;
 
-    await supabase.from('messages').insert({
-      'chat_id': widget.chatId,
-      'sender_id': myId,
-      'text': loc.get('call_request_title'),
-      'message_type': 'call_request',
-      'call_status': 'pending',
-      'is_read': false,
-    });
+    try {
+      await supabase.from('messages').insert({
+        'chat_id': widget.chatId,
+        'sender_id': myId,
+        'text': loc.get('call_request_title'),
+        'message_type': 'call_request',
+        'call_status': 'pending',
+        'is_read': false,
+      });
+    } catch (e) {
+      debugPrint('❌ чалуу өтүнүчү ката: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(loc.get('call_request_error')),
+        backgroundColor: AppColors.error,
+      ));
+      return;
+    }
 
     NotificationService().sendChatNotification(
       receiverUid: _receiverUid,
@@ -511,7 +567,12 @@ Future<void> _markRead() async {
     final text = _msgCtrl.text.trim();
     final myId = _myId;
 
-    if (text.isEmpty || myId == null) {
+    if (myId == null) {
+      _isSending = false;
+      requireLogin(context);
+      return;
+    }
+    if (text.isEmpty) {
       _isSending = false;
       return;
     }
@@ -1145,10 +1206,15 @@ Future<void> _sendVoiceMessage(String path, int durationSeconds) async {
                         actions: [
                           if (!widget.isSeller)
                             IconButton(
-                              icon: const Icon(Icons.phone_callback_rounded,
+                              icon: Icon(
+                                  _sellerCallMode == 'request'
+                                      ? Icons.phone_callback_rounded
+                                      : Icons.phone_rounded,
                                   color: AppColors.primary),
-                              tooltip: 'Өтүнүч жиберүү',
-                              onPressed: _sendCallRequest,
+                              tooltip: _sellerCallMode == 'request'
+                                  ? 'Өтүнүч жиберүү'
+                                  : 'Чалуу',
+                              onPressed: _onCallPressed,
                             ),
                         ],
                       ),

@@ -1,4 +1,5 @@
 import '../services/notification_service.dart';
+import 'seller_session_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -98,6 +99,9 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    try {
+      await SellerSessionService.instance.clearSession();
+    } catch (_) {}
     try {
       await NotificationService().clearMyToken();
     } catch (_) {}

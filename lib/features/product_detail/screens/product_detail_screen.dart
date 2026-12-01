@@ -16,6 +16,7 @@ import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../../../core/supabase_client.dart';
 import '../../../core/utils/favorites_manager.dart';
+import '../../../core/utils/auth_guard.dart';
 import '../../../core/utils/image_utils.dart';
 import '../../../data/models/product_model.dart';
 import '../../seller/widgets/working_hours_sheet.dart';
@@ -80,6 +81,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   // жылдырганда же токтогондо кайра чыгат ──
   final ValueNotifier<bool> _buttonsVisible = ValueNotifier<bool>(true);
 
+  bool _showExtras = false;
+
   @override
   void initState() {
     super.initState();
@@ -93,6 +96,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     // Экран дароо көрүнөт (жогорудагы _product менен); калган маалымат
     // фондо жүктөлөт. "Окшош товарлар" өзүнчө виджет катары өзү жүктөйт.
     _loadFullProductData();
+    // Окшош/сатуучунун товарлары: экран ачылып, анимация бүткөндөн кийин
+    Future.delayed(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _showExtras = true);
+    });
   }
 
   @override
@@ -261,6 +268,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
 
     await showModalBottomSheet(
       context: context,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => NavigationGuideSheet(
@@ -273,6 +282,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
 
   Future<void> _openChat() async {
     if (_isChatLoading) return;
+    if (!await requireLogin(context)) return;
+    if (!mounted) return;
     final loc = AppLocalizations.of(context);
     if (_sellerInfoLoading) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -420,8 +431,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 context,
                 PageRouteBuilder(
                   opaque: false,
-                  barrierColor: Colors.black,
+                  barrierColor: Colors.transparent,
                   transitionDuration: const Duration(milliseconds: 250),
+                  reverseTransitionDuration: const Duration(milliseconds: 200),
+                  transitionsBuilder: (_, anim, __, child) =>
+                      FadeTransition(opacity: anim, child: child),
                   pageBuilder: (_, __, ___) => FullscreenImageScreen(
                     images: allImages,
                     initialIndex: index,
@@ -807,7 +821,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 ),
                 actions: [
                   GestureDetector(
-                    onTap: () {
+                    onTap: () async {
+                      if (!await requireLogin(context)) return;
+                      if (!mounted) return;
                       _fav.toggle(_product);
                       setState(() {});
                     },
@@ -1330,6 +1346,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                               child: ReviewSection(productId: _product.id)),
+                          // Оор бөлүмдөр экран ачылгандан кийин гана жүктөлөт (тез ачылуу үчүн)
+                          if (_showExtras) ...[
                           SimilarProductsSection(
                             initialProducts: const [],
                             currentProductId: _product.id,
@@ -1340,8 +1358,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           // товарлардан аралаштырылган чексиз тасма ──
                           RecommendedProductsSection(
                             currentProductId: _product.id,
+                            shopId: _product.shopId,
                             productBuilder: (p) => ProductDetailScreen(product: p),
                           ),
+                          ],
                           const SizedBox(height: 100),
                         ],
                       ),

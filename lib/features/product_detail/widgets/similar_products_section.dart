@@ -64,29 +64,31 @@ class _SimilarProductsSectionState extends State<SimilarProductsSection> {
         ..._products.map((p) => p.id),
       ];
 
-      List<dynamic> data = [];
+      final data = <dynamic>[];
+      final seen = <String>{...existingIds};
 
-      // 1. Алгач окшош категориядагы товарлар
-      if (widget.categoryId != null && widget.categoryId!.isNotEmpty) {
-        data = await supabase
-            .from('products')
-            .select('*, stores(store_name)')
-            .eq('category_id', widget.categoryId!)
-            .eq('is_active', true)
-            .not('id', 'in', '(${existingIds.join(',')})')
-            .limit(_maxItems);
-      }
-
-      // 2. Окшош товар жок же аз болсо — башка каалаган товарлар
-      if (data.length < _maxItems) {
-        final extra = await supabase
+      // Категория → подкатегория боюнча: алгач эң так (ичиндеги) категория,
+      // андан кийин бир денгээл жогору. Тигил-бул башка товарлар кошулбайт.
+      var cid = widget.categoryId ?? '';
+      var exact = true;
+      while (cid.isNotEmpty && data.length < _maxItems) {
+        var q = supabase
             .from('products')
             .select('*, stores(store_name)')
             .eq('is_active', true)
-            .not('id', 'in', '(${existingIds.join(',')})')
+            .not('id', 'in', '(${seen.join(',')})');
+        q = exact ? q.eq('category_id', cid) : q.like('category_id', '$cid%');
+        final rows = await q
             .order('views_count', ascending: false)
             .limit(_maxItems - data.length);
-        data = [...data, ...extra];
+        for (final r in rows as List) {
+          data.add(r);
+          seen.add((r as Map)['id'].toString());
+        }
+        final i = cid.lastIndexOf('_');
+        if (i <= 0) break;
+        cid = cid.substring(0, i);
+        exact = false;
       }
 
       final newItems = (data)

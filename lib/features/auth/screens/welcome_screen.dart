@@ -266,6 +266,19 @@ class _WelcomeScreenState extends State<WelcomeScreen>
               ),
             ),
           ),
+          // ── АРТКА БАСКЫЧ (конок катары ачылганда гана) ──
+          if (Navigator.of(context).canPop())
+            Positioned(
+              top: 0,
+              left: 8,
+              child: SafeArea(
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white),
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -343,7 +356,7 @@ class _WelcomeScreenState extends State<WelcomeScreen>
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const _GoogleLogo(),
+                      const GoogleLogo(),
                       const SizedBox(width: 12),
                       Text(
                         loc.get('sign_in_google'),
@@ -494,8 +507,8 @@ class _BgPainter extends CustomPainter {
 // ══════════════════════════════════════════════════════
 // GOOGLE ЛОГО
 // ══════════════════════════════════════════════════════
-class _GoogleLogo extends StatelessWidget {
-  const _GoogleLogo();
+class GoogleLogo extends StatelessWidget {
+  const GoogleLogo();
 
   @override
   Widget build(BuildContext context) {

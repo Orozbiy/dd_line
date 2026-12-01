@@ -210,7 +210,7 @@ class _SplashRouterState extends State<SplashRouter> {
           .timeout(const Duration(seconds: 5));
     } catch (e) {
       debugPrint('⚠️ _getTargetScreen timeout: $e');
-      _targetScreen = const WelcomeScreen();
+      _targetScreen = const HomeScreen();
     }
 
     if (mounted) setState(() => _checking = false);
@@ -260,7 +260,12 @@ class _SplashRouterState extends State<SplashRouter> {
       unawaited(NotificationService().saveMyToken());
       return const HomeScreen();
     }
-    return const WelcomeScreen();
+    // Windows — сатуучу кирүүсү (Welcome экраны)
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+      return const WelcomeScreen();
+    }
+    // Android / Веб — конок катары түз башкы экранга
+    return const HomeScreen();
   }
 
   @override

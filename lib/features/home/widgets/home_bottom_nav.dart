@@ -2,8 +2,7 @@
 
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
@@ -50,9 +49,50 @@ class HomeBottomNav extends StatefulWidget {
   State<HomeBottomNav> createState() => _HomeBottomNavState();
 }
 
-class _HomeBottomNavState extends State<HomeBottomNav> {
+class _HomeBottomNavState extends State<HomeBottomNav>
+    with SingleTickerProviderStateMixin {
   // ── Учурда манжа/басуу астында турган индекс (визуалдык гана) ──
   int? _touchedIndex;
+
+  // ── Тамчынын позициясы (таб бирдигинде, 0..4) — пружина башкарат ──
+  late final AnimationController _pos;
+  double _downDx = 0;
+  bool _dragging = false;
+
+  static const SpringDescription _spring = SpringDescription(
+    mass: 1,
+    stiffness: 1000,
+    damping: 64, // ≥ 2·√k — тербөөсүз, жылмакай токтойт
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _pos = AnimationController.unbounded(
+      vsync: this,
+      value: widget.currentTab.toDouble(),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeBottomNav old) {
+    super.didUpdateWidget(old);
+    if (old.currentTab != widget.currentTab && _touchedIndex == null) {
+      _springTo(widget.currentTab.toDouble());
+    }
+  }
+
+  @override
+  void dispose() {
+    _pos.dispose();
+    super.dispose();
+  }
+
+  void _springTo(double target) {
+    _pos.animateWith(
+      SpringSimulation(_spring, _pos.value, target, _pos.velocity),
+    );
+  }
 
   int _indexAtDx(double dx, double totalWidth) {
     if (totalWidth <= 0) return widget.currentTab;
@@ -61,30 +101,58 @@ class _HomeBottomNavState extends State<HomeBottomNav> {
     return idx.clamp(0, _tabCount - 1);
   }
 
-  void _selectFromDx(double dx, double totalWidth, {bool haptic = true}) {
+  void _setTouched(int idx) {
+    if (_touchedIndex == idx) return;
+    HapticFeedback.selectionClick();
+    setState(() => _touchedIndex = idx);
+  }
+
+  void _touchDown(double dx, double totalWidth) {
+    _downDx = dx;
+    _dragging = false;
     final idx = _indexAtDx(dx, totalWidth);
-    final changed = _touchedIndex != idx;
-    setState(() {
-      _touchedIndex = idx;
-    });
-    if (changed) {
-      if (haptic) HapticFeedback.selectionClick();
-      if (widget.currentTab != idx) widget.onTabSelected(idx);
+    _setTouched(idx);
+    _springTo(idx.toDouble()); // басканда тамчы ошол баскычка жылат
+  }
+
+  // Манжа сүрүлүп жатканда тамчы манжанын артынан түз (секирбей) жүрөт
+  void _touchMove(double dx, double totalWidth) {
+    if (!_dragging) {
+      if ((dx - _downDx).abs() < 8) return;
+      _dragging = true;
     }
+    final tabW = totalWidth / _tabCount;
+    _pos.stop();
+    _pos.value = (dx / tabW - 0.5).clamp(0.0, _tabCount - 1.0).toDouble();
+    _setTouched(_indexAtDx(dx, totalWidth));
+  }
+
+  // Манжа көтөрүлгөндө гана экран алмашат, тамчы ошол баскычка отурат
+  void _release(double dx, double totalWidth) {
+    final idx = _dragging
+        ? _indexAtDx(dx, totalWidth)
+        : (_touchedIndex ?? _indexAtDx(dx, totalWidth));
+    _dragging = false;
+    setState(() => _touchedIndex = null);
+    _pos.stop();
+    _springTo(idx.toDouble());
+    if (widget.currentTab != idx) widget.onTabSelected(idx);
   }
 
   void _endTouch() {
+    _dragging = false;
     if (_touchedIndex != null) {
-      setState(() {
-        _touchedIndex = null;
-      });
+      setState(() => _touchedIndex = null);
     }
+    _pos.stop();
+    _springTo(widget.currentTab.toDouble());
   }
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final p = DDPalette.of(context);
+    final shownTab = _touchedIndex ?? widget.currentTab;
 
     return AnimatedPositioned(
       duration: widget.isVisible
@@ -131,117 +199,111 @@ class _HomeBottomNavState extends State<HomeBottomNav> {
                   builder: (context, constraints) {
                     final totalWidth = constraints.maxWidth;
 
-                    return RawGestureDetector(
+                    final tabW = totalWidth / _tabCount;
+
+                    return Listener(
                       behavior: HitTestBehavior.opaque,
-                      gestures: {
-                        // ── Жөнөкөй тийүү/басуу: дароо тандайт ──
-                        TapGestureRecognizer:
-                            GestureRecognizerFactoryWithHandlers<
-                                TapGestureRecognizer>(
-                          () => TapGestureRecognizer(),
-                          (TapGestureRecognizer instance) {
-                            instance.onTapDown = (d) {
-                              _selectFromDx(
-                                  d.localPosition.dx, totalWidth,
-                                  haptic: true);
-                            };
-                            instance.onTapUp = (_) {
-                              _endTouch();
-                            };
-                            instance.onTapCancel = _endTouch;
-                          },
-                        ),
-                        // ── 0.3 сек кармап туруп сүрүп тандоо ──
-                        LongPressGestureRecognizer:
-                            GestureRecognizerFactoryWithHandlers<
-                                LongPressGestureRecognizer>(
-                          () => LongPressGestureRecognizer(
-                            duration: const Duration(milliseconds: 20),
+                      onPointerDown: (e) =>
+                          _touchDown(e.localPosition.dx, totalWidth),
+                      onPointerMove: (e) =>
+                          _touchMove(e.localPosition.dx, totalWidth),
+                      onPointerUp: (e) =>
+                          _release(e.localPosition.dx, totalWidth),
+                      onPointerCancel: (_) => _endTouch(),
+                      child: Stack(
+                        children: [
+                          // ── Мандарин тамчы: манжанын артынан жылмакай жылат ──
+                          AnimatedBuilder(
+                            animation: _pos,
+                            builder: (context, _) {
+                              final v = _pos.velocity; // таб/сек
+                              final stretch = (v.abs() * 0.012)
+                                  .clamp(0.0, 0.25)
+                                  .toDouble();
+                              final w = (tabW - 8) + tabW * stretch;
+                              final h = 50.0;
+                              final cx = (_pos.value + 0.5) * tabW;
+                              return Positioned(
+                                left: cx - w / 2,
+                                top: (HomeBottomNav.navHeight - h) / 2,
+                                width: w,
+                                height: h,
+                                child: _DropletPill(
+                                    pressed: _touchedIndex != null),
+                              );
+                            },
                           ),
-                          (LongPressGestureRecognizer instance) {
-                            instance.onLongPressStart = (d) {
-                              HapticFeedback.mediumImpact();
-                              _selectFromDx(
-                                  d.localPosition.dx, totalWidth,
-                                  haptic: false);
-                            };
-                            instance.onLongPressMoveUpdate = (d) {
-                              _selectFromDx(d.localPosition.dx, totalWidth);
-                            };
-                            instance.onLongPressEnd = (_) {
-                              _endTouch();
-                            };
-                            instance.onLongPressCancel = _endTouch;
-                          },
-                        ),
-                      },
+                          Positioned.fill(
                       child: Row(
                         children: [
                           _NavButton(
                             icon: Icon(
-                              widget.currentTab == tabHome
+                              shownTab == tabHome
                                   ? Icons.home_rounded
                                   : Icons.home_outlined,
                               size: 23,
-                              color: widget.currentTab == tabHome
+                              color: shownTab == tabHome
                                   ? Colors.white
                                   : p.subText,
                             ),
                             label: loc.get('home'),
-                            isActive: widget.currentTab == tabHome,
+                            isActive: shownTab == tabHome,
                             isTouched: _touchedIndex == tabHome,
                             palette: p,
                           ),
                           _NavButton(
                             icon: _ChatBadgeIcon(
                               unreadCount: widget.totalUnreadChat,
-                              isActive: widget.currentTab == tabChat,
+                              isActive: shownTab == tabChat,
                               palette: p,
                             ),
                             label: loc.get('chat'),
-                            isActive: widget.currentTab == tabChat,
+                            isActive: shownTab == tabChat,
                             isTouched: _touchedIndex == tabChat,
                             palette: p,
                           ),
                           _NavButton(
                             icon: Icon(
-                              widget.currentTab == tabMap
+                              shownTab == tabMap
                                   ? Icons.storefront_rounded
                                   : Icons.storefront_outlined,
                               size: 23,
-                              color: widget.currentTab == tabMap
+                              color: shownTab == tabMap
                                   ? Colors.white
                                   : p.subText,
                             ),
                             label: loc.get('map_title'),
-                            isActive: widget.currentTab == tabMap,
+                            isActive: shownTab == tabMap,
                             isTouched: _touchedIndex == tabMap,
                             palette: p,
                           ),
                           _NavButton(
                             icon: FavBadge(
                               count: widget.favCount,
-                              active: widget.currentTab == tabFavorites,
+                              active: shownTab == tabFavorites,
                             ),
                             label: loc.get('favorites'),
-                            isActive: widget.currentTab == tabFavorites,
+                            isActive: shownTab == tabFavorites,
                             isTouched: _touchedIndex == tabFavorites,
                             palette: p,
                           ),
                           _NavButton(
                             icon: Icon(
-                              widget.currentTab == tabSettings
+                              shownTab == tabSettings
                                   ? Icons.settings_rounded
                                   : Icons.settings_outlined,
                               size: 23,
-                              color: widget.currentTab == tabSettings
+                              color: shownTab == tabSettings
                                   ? Colors.white
                                   : p.subText,
                             ),
                             label: loc.get('settings'),
-                            isActive: widget.currentTab == tabSettings,
+                            isActive: shownTab == tabSettings,
                             isTouched: _touchedIndex == tabSettings,
                             palette: p,
+                          ),
+                        ],
+                      ),
                           ),
                         ],
                       ),
@@ -251,6 +313,37 @@ class _HomeBottomNavState extends State<HomeBottomNav> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════
+// Мандарин тамчы (активдүү баскычтын астындагы жылып жүрүүчү пилюля)
+// ══════════════════════════════════════════════════════
+class _DropletPill extends StatelessWidget {
+  final bool pressed;
+  const _DropletPill({required this.pressed});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedScale(
+      scale: pressed ? 1.06 : 1.0,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: DD.accentGradient,
+          borderRadius: BorderRadius.circular(DD.rPill),
+          boxShadow: [
+            BoxShadow(
+              color: DD.accent.withValues(alpha: 0.40),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
+              spreadRadius: -4,
+            ),
+          ],
         ),
       ),
     );
@@ -292,33 +385,9 @@ class _NavButton extends StatelessWidget {
               scale: isTouched ? 0.88 : 1.0,
               duration: const Duration(milliseconds: 140),
               curve: Curves.easeOutCubic,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
+              child: Container(
                 width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: isActive ? 10 : 4,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  gradient: isActive ? DD.accentGradient : null,
-                  color: !isActive && isTouched
-                      ? (p.isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : Colors.black.withValues(alpha: 0.05))
-                      : null,
-                  borderRadius: BorderRadius.circular(DD.rPill),
-                  boxShadow: isActive
-                      ? [
-                          BoxShadow(
-                            color: DD.accent.withValues(alpha: 0.40),
-                            blurRadius: 14,
-                            offset: const Offset(0, 5),
-                            spreadRadius: -4,
-                          ),
-                        ]
-                      : null,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,

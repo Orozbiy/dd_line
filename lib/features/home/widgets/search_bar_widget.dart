@@ -3,6 +3,7 @@ import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
+import '../constants/home_colors.dart';
 
 class SearchBarWidget extends StatefulWidget {
   final Function(String) onChanged;
@@ -50,8 +51,14 @@ class _SearchBarWidgetState extends State<SearchBarWidget> {
   Widget build(BuildContext context) {
     final loc         = AppLocalizations.of(context);
     final p           = DDPalette.of(context);
-    final fillColor   = p.field;
-    final borderColor = p.divider;
+    // Караңгы режимде — башкы экрандын калган бөлүктөрүндөй (баскычтар,
+    // категориялар) көк-кочкул түс. Мурун кара/күрөң (p.field) болчу.
+    final fillColor = p.isDark
+        ? HomeColors.btnBg.withOpacity(0.55)
+        : p.field;
+    final borderColor = p.isDark
+        ? HomeColors.btnBorder.withOpacity(0.55)
+        : p.divider;
 
     return TextFormField(
       controller: _controller,

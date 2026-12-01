@@ -53,7 +53,8 @@ Future<Uint8List> compressStoryImage(Uint8List bytes) async {
 // WATERMARK — dart:ui, сервер жок
 // ─────────────────────────────────────────────────────────────
 
-/// Товар сүрөтүнө "DD Online" watermark кош
+/// Товар сүрөтүнө "DD Online" watermark кош — оң аст бурч, мандарин, фонсуз
+/// (iPhone'дун версиясы менен бирдей)
 Future<Uint8List> addWatermark(Uint8List bytes) async {
   if (kIsWeb) return bytes;
 
@@ -69,50 +70,48 @@ Future<Uint8List> addWatermark(Uint8List bytes) async {
     final canvas = Canvas(recorder);
     canvas.drawImage(src, Offset.zero, Paint());
 
-    final fontSize = w * 0.042;
-    final textColor = const Color(0x26FFFFFF);
+    // Сүрөттүн өлчөмүнө жараша шрифт размерин масштабтайбыз
+    // Базалык: 800px туурасы → 16px. Пропорционалдуу.
+    final fontSize = (w / 800) * 16.0;
+    final margin = w * 0.018; // оң жана ылдыйкы четтен аралык
 
-    final positions = [
-      Offset(w * 0.18, h * 0.50),
-      Offset(w * 0.82, h * 0.50),
-      Offset(w * 0.50, h * 0.18),
-      Offset(w * 0.50, h * 0.82),
-      Offset(w * 0.50, h * 0.50),
-    ];
+    final maxTextWidth = w * 0.5;
 
-    for (final pos in positions) {
-      final pb = ui.ParagraphBuilder(ui.ParagraphStyle(
-        textAlign: TextAlign.center,
+    final pb = ui.ParagraphBuilder(ui.ParagraphStyle(
+      textAlign: TextAlign.left,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+    ))
+      ..pushStyle(ui.TextStyle(
+        color: const ui.Color(0xCCFF8A00), // мандарин, 80% opacity
         fontSize: fontSize,
-        fontWeight: FontWeight.bold,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.3,
+        shadows: [
+          ui.Shadow(
+            color: const ui.Color(0x88000000), // жеңил көлөкө — окуу оңой болсун
+            offset: ui.Offset(0.5, 0.5),
+            blurRadius: 1.5,
+          ),
+        ],
       ))
-        ..pushStyle(ui.TextStyle(
-          color: textColor,
-          fontSize: fontSize,
-          fontWeight: FontWeight.bold,
-          letterSpacing: fontSize * 0.1,
-        ))
-        ..addText('DD Online');
+      ..addText('DD Online');
 
-      final para = pb.build()..layout(ui.ParagraphConstraints(width: w * 0.5));
+    final para = pb.build()
+      ..layout(ui.ParagraphConstraints(width: maxTextWidth));
 
-      canvas.save();
-      canvas.translate(pos.dx, pos.dy);
-      canvas.rotate(-45 * 3.14159265 / 180);
-      canvas.drawParagraph(
-        para,
-        Offset(-para.longestLine / 2, -para.height / 2),
-      );
-      canvas.restore();
-    }
+    // Оң аст бурчка
+    final tx = w - para.longestLine - margin;
+    final ty = h - para.height - margin;
+
+    canvas.drawParagraph(para, ui.Offset(tx, ty));
 
     final picture = recorder.endRecording();
     final finalImg = await picture.toImage(src.width, src.height);
 
     try {
-      final byteData = await finalImg.toByteData(
-        format: ui.ImageByteFormat.png,
-      );
+      final byteData =
+          await finalImg.toByteData(format: ui.ImageByteFormat.png);
       return await FlutterImageCompress.compressWithList(
         byteData!.buffer.asUint8List(),
         minWidth: src.width,

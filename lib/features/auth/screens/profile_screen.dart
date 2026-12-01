@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -7,8 +8,11 @@ import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/app_localizations.dart';
 import '../../../core/auth_service.dart';
+import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart';
 import 'welcome_screen.dart';
+import '../../home/screens/home_screen.dart';
+import '../../../services/notification_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -30,14 +34,126 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   final _fullNameController = TextEditingController();
 
+  // ── Конок режими: Google менен кирүү ──
+  bool _isSigningIn = false;
+  StreamSubscription<AuthState>? _authSub;
+
   @override
   void initState() {
     super.initState();
     _loadUser();
+    _authSub = AuthService.instance.authStateChanges.listen((data) {
+      if (data.event == AuthChangeEvent.signedIn && mounted && _startedAsGuest) {
+        final user = AuthService.instance.currentUser;
+        if (user != null) {
+          NotificationService().saveMyToken();
+          AuthService.instance.syncProfile();
+        }
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const HomeScreen()),
+          (route) => false,
+        );
+      }
+    });
+  }
+
+  bool get _isGuest => supabase.auth.currentUser == null;
+  final bool _startedAsGuest = supabase.auth.currentUser == null;
+
+  Future<void> _signInWithGoogle() async {
+    if (_isSigningIn) return;
+    setState(() => _isSigningIn = true);
+    try {
+      await AuthService.instance.signInWithGoogle();
+    } catch (e) {
+      if (mounted) {
+        final loc = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('${loc.get('login_error')}: $e'),
+          backgroundColor: AppColors.error,
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _isSigningIn = false);
+    }
+  }
+
+  Widget _buildGuestBody(bool isDark, AppLocalizations loc, Color textColor,
+      Color subColor) {
+    final ru = loc.locale.languageCode == 'ru';
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                    colors: [Color(0xFFD97706), Color(0xFFEF4444)]),
+              ),
+              child: const Icon(Icons.person_outline_rounded,
+                  color: Colors.white, size: 52),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              ru ? 'Войдите в аккаунт' : 'Аккаунтка кириңиз',
+              style: AppTextStyles.headingSmall.copyWith(color: textColor),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              ru
+                  ? 'Чтобы писать продавцам и сохранять избранное'
+                  : 'Сатуучуга жазуу жана тандамаларды сактоо үчүн',
+              style: TextStyle(color: subColor, fontSize: 14),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 28),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _isSigningIn ? null : _signInWithGoogle,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isDark ? Colors.white : AppColors.primary,
+                  foregroundColor: isDark ? Colors.black : Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                ),
+                child: _isSigningIn
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const GoogleLogo(),
+                          const SizedBox(width: 12),
+                          Text(
+                            loc.get('sign_in_google'),
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _fullNameController.dispose();
     super.dispose();
   }
@@ -494,13 +610,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () async {
+                            final wasSeller = _isSeller;
+                            await SellerSessionService.instance.clearSession();
                             await AuthService.instance.signOut();
                             if (mounted) {
                               Navigator.pushAndRemoveUntil(
                                   context,
                                   MaterialPageRoute(
-                                      builder: (_) =>
-                                          const WelcomeScreen()),
+                                      builder: (_) => wasSeller
+                                          ? const HomeScreen()
+                                          : const WelcomeScreen()),
                                   (route) => false);
                             }
                           },
@@ -565,8 +684,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final subColor  = isDark ? const Color(0xFFAAAAAA) : AppColors.grey500;
     final divColor  = isDark ? const Color(0xFF2C2C2C) : const Color(0xFFEEEEEE);
 
+    // Тилге жараша гана бир тилде көрсөтөбүз
+    final isRuLang = loc.locale.languageCode == 'ru';
     final subtitleText = _isSeller
-        ? 'Сатуучу / Продавец'
+        ? (isRuLang ? 'Продавец' : 'Сатуучу')
         : (_email.isNotEmpty ? _email : '—');
 
     return Scaffold(
@@ -598,16 +719,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         centerTitle: true,
         actions: [
-          IconButton(
-            onPressed: _showEditSheet,
-            icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
-          ),
+          if (!_isGuest)
+            IconButton(
+              onPressed: _showEditSheet,
+              icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
+            ),
         ],
       ),
 
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: AppColors.primary))
+          : _isGuest
+          ? _buildGuestBody(isDark, loc, textColor, subColor)
           : SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(
                 20,
@@ -757,9 +881,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             _isSeller
                                 ? Icons.store_outlined
                                 : Icons.email_outlined,
-                            _isSeller ? 'Аккаунт / Аккаунт' : 'Email',
+                            _isSeller ? 'Аккаунт' : 'Email',
                             _isSeller
-                                ? 'Сатуучу аккаунту / Аккаунт продавца'
+                                ? (isRuLang ? 'Аккаунт продавца' : 'Сатуучу аккаунту')
                                 : (_email.isNotEmpty ? _email : '—'),
                             textColor: textColor,
                             subColor: subColor,
