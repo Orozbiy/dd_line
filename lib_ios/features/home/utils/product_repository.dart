@@ -292,6 +292,9 @@ Future<List<ProductModel>> _fetchPersonalized({
   // ✅ ЖАҢЫ ТОВАРЛАР
   // ══════════════════════════════════════════════════════════════════
 
+  /// Акыркы fetchNewest/fetchPopular чакырыгындагы чыпкалоого чейинки сап саны
+  int lastRawCount = 0;
+
   Future<List<ProductModel>> fetchNewest({
   String? categoryId,
   int limit = 40,
@@ -311,9 +314,11 @@ Future<List<ProductModel>> _fetchPersonalized({
         .order('created_at', ascending: false)
         .range(offset, offset + limit - 1);  // ← .limit → .range
 
-    return _mapAndFilter(data as List);
+    lastRawCount = (data as List).length;
+    return _mapAndFilter(data);
   } catch (e) {
     debugPrint('⚠️ fetchNewest ката: $e');
+    lastRawCount = 0;
     return [];
   }
 }
@@ -339,9 +344,11 @@ Future<List<ProductModel>> fetchPopular({
         .order('rating_count', ascending: false)
         .range(offset, offset + limit - 1);  // ← .limit → .range
 
-    return _mapAndFilter(data as List);
+    lastRawCount = (data as List).length;
+    return _mapAndFilter(data);
   } catch (e) {
     debugPrint('⚠️ fetchPopular ката: $e');
+    lastRawCount = 0;
     return [];
   }
 }

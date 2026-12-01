@@ -5,6 +5,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_client.dart';
 import '../services/notification_service.dart';
+import 'seller_session_service.dart';
 import 'package:flutter/foundation.dart';
 
 /// Google Sign-In аркылуу Supabase Auth'ка кирүү/чыгуу логикасы.
@@ -145,6 +146,9 @@ Future<void> syncProfile() async {
   /// өчүрөт, антпесе эски колдонуучунун токенине жаны колдонуучунун
   /// push-билдирүүлөрү жетип кетет.
   Future<void> signOut() async {
+    try {
+      await SellerSessionService.instance.clearSession();
+    } catch (_) {}
     await NotificationService().clearMyToken();
     await supabase.auth.signOut();
   }

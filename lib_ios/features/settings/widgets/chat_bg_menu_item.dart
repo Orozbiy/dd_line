@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'settings_icon_tint.dart';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
@@ -41,8 +42,7 @@ class ChatBgMenuItem extends StatelessWidget {
                 'assets/icons/settings/ic_chat_bg.png',
                 width: 36,
                 height: 36,
-                fit: BoxFit.contain,
-              ),
+                fit: BoxFit.contain, color: settingsIconTint(context)),
               const SizedBox(width: 12), // ← 14→12 башкалар менен бирдей
               Expanded(
                 child: Column(

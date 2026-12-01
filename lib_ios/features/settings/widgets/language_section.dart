@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'settings_icon_tint.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../config/theme/dd_design.dart';
@@ -33,8 +34,7 @@ class _LanguageSectionState extends State<LanguageSection> {
               children: [
                 Image.asset(
                   'assets/icons/settings/ic_language.png',
-                  width: 36, height: 36, fit: BoxFit.contain,
-                ),
+                  width: 36, height: 36, fit: BoxFit.contain, color: settingsIconTint(context)),
                 SizedBox(width: 10),
                 Text('Тил / Язык', style: AppTextStyles.headingSmall),
               ],

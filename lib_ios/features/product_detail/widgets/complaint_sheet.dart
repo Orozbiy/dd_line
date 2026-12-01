@@ -198,7 +198,7 @@ class _ComplaintSheetState extends State<ComplaintSheet> {
 
     final mq = MediaQuery.of(context);
     final maxH = (mq.size.height - mq.viewInsets.bottom - mq.padding.top - 24)
-        .clamp(200.0, mq.size.height * 0.92)
+        .clamp(200.0, mq.size.height * 0.80)
         .toDouble();
     return Padding(
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),

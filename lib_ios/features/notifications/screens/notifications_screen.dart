@@ -8,6 +8,7 @@ import '../../../core/app_localizations.dart';
 import '../../../core/supabase_client.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/dd_image_cache.dart';
+import '../../product_detail/widgets/fullscreen_image_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
@@ -544,7 +545,27 @@ class _NotificationCard extends StatelessWidget {
                 // ── Сүрөт ──
                 if (imageUrl != null && imageUrl!.isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  ClipRRect(
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).push(
+                      PageRouteBuilder(
+                        opaque: false,
+                        barrierColor: Colors.transparent,
+                        transitionDuration: const Duration(milliseconds: 220),
+                        reverseTransitionDuration:
+                            const Duration(milliseconds: 200),
+                        transitionsBuilder: (_, anim, __, child) =>
+                            FadeTransition(opacity: anim, child: child),
+                        pageBuilder: (_, __, ___) => FullscreenImageScreen(
+                          images: [imageUrl!],
+                          initialIndex: 0,
+                          heroTag: 'notif_img_${identityHashCode(this)}',
+                        ),
+                      ),
+                    ),
+                    child: Hero(
+                      tag: 'notif_img_${identityHashCode(this)}',
+                      child: ClipRRect(
                     borderRadius: BorderRadius.circular(14),
                     child: CachedNetworkImage(
                       cacheManager: DDImageCache.manager,
@@ -570,6 +591,8 @@ class _NotificationCard extends StatelessWidget {
                         child: const Icon(Icons.broken_image_outlined,
                             color: AppColors.grey400),
                       ),
+                    ),
+                  ),
                     ),
                   ),
                 ],

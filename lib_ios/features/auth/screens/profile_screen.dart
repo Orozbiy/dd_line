@@ -8,6 +8,7 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../../../core/auth_service.dart';
+import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart';
 import 'welcome_screen.dart';
 import '../../settings/screens/delete_account_screen.dart';
@@ -501,6 +502,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () async {
+                            await SellerSessionService.instance.clearSession();
                             await AuthService.instance.signOut();
                             if (mounted) {
                               Navigator.pushAndRemoveUntil(
@@ -573,8 +575,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final subColor  = _bp.subText;
     final divColor  = _bp.divider;
 
+    // Тилге жараша гана бир тилде көрсөтөбүз
+    final isRuLang = loc.locale.languageCode == 'ru';
     final subtitleText = _isSeller
-        ? 'Сатуучу'
+        ? (isRuLang ? 'Продавец' : 'Сатуучу')
         : (_email.isNotEmpty ? _email : '—');
 
     return Scaffold(
@@ -777,7 +781,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 : 'assets/icons/profile/ic_email.png',
                             _isSeller ? 'Аккаунт' : 'Email',
                             _isSeller
-                                ? 'Сатуучу аккаунту'
+                                ? (isRuLang ? 'Аккаунт продавца' : 'Сатуучу аккаунту')
                                 : (_email.isNotEmpty ? _email : '—'),
                             textColor: textColor,
                             subColor: subColor,

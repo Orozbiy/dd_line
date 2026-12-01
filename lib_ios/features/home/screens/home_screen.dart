@@ -10,6 +10,7 @@ import '../../../data/models/product_model.dart';
 import '../../admin/screens/admin_login_screen.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import '../../seller/screens/seller_entrance_screen.dart';
+import '../../seller/screens/seller_login_screen.dart';
 import '../../seller/screens/seller_dashboard_screen.dart';
 import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart' as supa;
@@ -64,6 +65,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   int _adminTapCount = 0;
   int _currentTab = tabHome;
+
+  // Табдар биринчи жолу ачылганда гана курулат (же фондо жайлап даярдалат) —
+  // баары бир учурда курулуп, тиркеме жайыраак ачылып калбашы үчүн.
+  final Set<int> _builtTabs = {tabHome};
   DateTime? _lastTapTime;
 
   int _favCount = 0;
@@ -133,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen>
     int c = 0;
     if (_filter.priceRange.start > 0 || _filter.priceRange.end < 100000) c++;
     if (_filter.selectedSizes.isNotEmpty) c++;
+    if (_filter.selectedColors.isNotEmpty) c++;
     if (_filter.sortBy != 'default') c++;
     return c;
   }
@@ -142,6 +148,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
 
     // ── Header bounce анимациясы — жогорудан ылдыга ──
+    _warmUpTabs();
     _headerBounceCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -264,9 +271,39 @@ class _HomeScreenState extends State<HomeScreen>
     super.dispose();
   }
 
+  // Башкы бет ачылып, биринчи кадрлар чыккандан кийин калган табдарды
+  // (Карта — талап боюнча гана) бирден фондо даярдайт: тез кирүү үчүн.
+  void _warmUpTabs() {
+    const order = <List<int>>[
+      [tabFavorites, 1400],
+      [tabSettings, 2000],
+      [tabChat, 2600],
+    ];
+    for (final item in order) {
+      final tab = item[0];
+      Future.delayed(Duration(milliseconds: item[1]), () {
+        if (!mounted || _builtTabs.contains(tab)) return;
+        setState(() => _builtTabs.add(tab));
+      });
+    }
+  }
+
+  // Бир таб: курулмаган болсо бош; жашыруун болсо анимациялары токтойт
+  Widget _tabSlot(int tab, Widget Function() build) {
+    final active = _currentTab == tab;
+    return Offstage(
+      offstage: !active,
+      child: TickerMode(
+        enabled: active,
+        child: _builtTabs.contains(tab) ? build() : const SizedBox.shrink(),
+      ),
+    );
+  }
+
   void _switchTab(int tab) {
     if (_currentTab == tab) return;
     setState(() {
+      _builtTabs.add(tab);
       _currentTab = tab;
       _navVisible = true;
       _titleVisible = true;
@@ -352,8 +389,8 @@ class _HomeScreenState extends State<HomeScreen>
         limit: _pageSize,
         offset: 0,
       );
-      _hasMore = products.length == _pageSize;
-      _offset = products.length;
+      _hasMore = ProductRepository.instance.lastRawCount >= _pageSize;
+      _offset = ProductRepository.instance.lastRawCount;
       if (mounted) {
         setState(() {
           allProducts = products;
@@ -381,8 +418,8 @@ class _HomeScreenState extends State<HomeScreen>
         limit: _pageSize,
         offset: 0,
       );
-      _hasMore = products.length == _pageSize;
-      _offset = products.length;
+      _hasMore = ProductRepository.instance.lastRawCount >= _pageSize;
+      _offset = ProductRepository.instance.lastRawCount;
       if (mounted) {
         setState(() {
           allProducts = products;
@@ -450,8 +487,14 @@ class _HomeScreenState extends State<HomeScreen>
               _selectedCategoryId.isNotEmpty ? _selectedCategoryId : null,
         );
       }
-      _hasMore = newProducts.length == _pageSize;
-      _offset += newProducts.length;
+      if (_filterMode == ProductFilterMode.all) {
+        _hasMore = newProducts.length == _pageSize;
+        _offset += newProducts.length;
+      } else {
+        final raw = ProductRepository.instance.lastRawCount;
+        _hasMore = raw >= _pageSize;
+        _offset += raw;
+      }
       if (newProducts.isNotEmpty && mounted) {
         allProducts.addAll(newProducts);
         _applyFilters();
@@ -584,6 +627,24 @@ class _HomeScreenState extends State<HomeScreen>
             p.price <= _filter.priceRange.end)
         .toList();
 
+    // Размер фильтри — товардын sizes тизмесинде дал келсе
+    if (_filter.selectedSizes.isNotEmpty) {
+      result = result.where((p) {
+        if (p.sizes.isEmpty) return false;
+        return _filter.selectedSizes.any((s) => p.sizes.any(
+            (ps) => ps.trim().toLowerCase() == s.trim().toLowerCase()));
+      }).toList();
+    }
+
+    // Түс фильтри — товардын colors тизмесинде дал келсе
+    if (_filter.selectedColors.isNotEmpty) {
+      result = result.where((p) {
+        if (p.colors.isEmpty) return false;
+        return _filter.selectedColors.any((c) => p.colors.any(
+            (pc) => pc.trim().toLowerCase() == c.trim().toLowerCase()));
+      }).toList();
+    }
+
     switch (_filter.sortBy) {
       case 'price_asc':
         result.sort((a, b) => a.price.compareTo(b.price));
@@ -609,16 +670,55 @@ class _HomeScreenState extends State<HomeScreen>
       _filter = FilterOptions(
           priceRange: const RangeValues(0, 100000),
           selectedSizes: [],
+          selectedColors: [],
           sortBy: 'default');
     });
     _applyFilters();
   }
 
-  void _openFilter() {
-    FilterBottomSheet.show(context, initialOptions: _filter, onApply: (opts) {
-      _filter = opts;
-      _applyFilters();
+  /// Товарлардан уникалуу размерлер алат
+  List<String> get _availableSizes {
+    final all = <String>{};
+    for (final p in allProducts) {
+      for (final s in p.sizes) {
+        if (s.trim().isNotEmpty) all.add(s.trim());
+      }
+    }
+    final list = all.toList();
+    // Сандарды (36,37...) алдыга, андан соң тамгаларды (S,M,L...)
+    list.sort((a, b) {
+      final aNum = double.tryParse(a);
+      final bNum = double.tryParse(b);
+      if (aNum != null && bNum != null) return aNum.compareTo(bNum);
+      if (aNum != null) return -1;
+      if (bNum != null) return 1;
+      return a.compareTo(b);
     });
+    return list;
+  }
+
+  /// Товарлардан уникалуу түстөр алат
+  List<String> get _availableColors {
+    final all = <String>{};
+    for (final p in allProducts) {
+      for (final c in p.colors) {
+        if (c.trim().isNotEmpty) all.add(c.trim());
+      }
+    }
+    return all.toList()..sort();
+  }
+
+  void _openFilter() {
+    FilterBottomSheet.show(
+      context,
+      initialOptions: _filter,
+      availableSizes: _availableSizes,
+      availableColors: _availableColors,
+      onApply: (opts) {
+        _filter = opts;
+        _applyFilters();
+      },
+    );
   }
 
   // Жашыруун админ: "Жөндөөлөр" кнопкасын 13 жолу ээрчий басуу,
@@ -690,8 +790,8 @@ class _HomeScreenState extends State<HomeScreen>
     final appBarColor = p2.card;
 
     // ── Search + CategoryList бийиктиги (туруктуу sticky блок) ──
-    // search(44+8padding) + divider(1) + pills(44) = ~97
-    const double _searchCatH = 97.0;
+    // search(44+8padding) + divider(1) + pills(52) = ~105
+    const double _searchCatH = 105.0;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measureHeader();
@@ -918,7 +1018,11 @@ if (_isSearchMode || _isNearbyMode ||
                                       ));
                                     } else {
                                       await Navigator.push(context, MaterialPageRoute(
-                                        builder: (_) => const SellerEntranceScreen(),
+                                        builder: (_) => (supa.supabase.auth.currentUser?.email
+                                                                ?.endsWith('@dd-online-seller.local') ??
+                                                            false)
+                                                        ? const SellerLoginScreen()
+                                                        : const SellerEntranceScreen(),
                                       ));
                                     }
                                     if (mounted) setState(() {});
@@ -1152,22 +1256,10 @@ if (_isSearchMode || _isNearbyMode ||
                     offstage: _currentTab != tabHome,
                     child: _buildHomeTab(loc, isDark),
                   ),
-                  Offstage(
-                    offstage: _currentTab != tabChat,
-                    child: const ChatListScreen(isSeller: false),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabMap,
-                    child: const MapScreen(),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabFavorites,
-                    child: const FavoritesScreen(),
-                  ),
-                  Offstage(
-                    offstage: _currentTab != tabSettings,
-                    child: const SettingsScreen(),
-                  ),
+                  _tabSlot(tabChat, () => const ChatListScreen(isSeller: false)),
+                  _tabSlot(tabMap, () => const MapScreen()),
+                  _tabSlot(tabFavorites, () => const FavoritesScreen()),
+                  _tabSlot(tabSettings, () => const SettingsScreen()),
                 ],
               ),
               ),

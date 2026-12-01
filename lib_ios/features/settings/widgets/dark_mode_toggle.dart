@@ -1,4 +1,5 @@
 import 'dart:ui';
+import 'settings_icon_tint.dart';
 import 'package:flutter/material.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
@@ -40,8 +41,7 @@ class DarkModeToggle extends StatelessWidget {
         children: [
           Image.asset(
             'assets/icons/settings/ic_theme.png',
-            width: 36, height: 36, fit: BoxFit.contain,
-          ),
+            width: 36, height: 36, fit: BoxFit.contain, color: settingsIconTint(context)),
           const SizedBox(width: 12),
           Expanded(
             child: Text(loc.get('theme_mode'), style: AppTextStyles.bodyMedium),

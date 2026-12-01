@@ -2,6 +2,7 @@
 // 2ГИС НАВИГАЦИЯ BOTTOM SHEET
 // product_detail_screen.dart файлынан бөлүнүп чыгарылды.
 // ══════════════════════════════════════════════════════
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -80,21 +81,32 @@ class _NavigationGuideSheetState extends State<NavigationGuideSheet> {
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sheetBg = isDark ? const Color(0xFF122A4D) : const Color(0xFFEFF5FF);
-    final stepBg = isDark ? const Color(0xFF1B3A66) : Colors.white;
+    // ── Тунук (glass) кара фон ──
+    final sheetBg = isDark
+        ? Colors.black.withOpacity(0.55)
+        : Colors.white.withOpacity(0.80);
+    final stepBg = isDark
+        ? Colors.white.withOpacity(0.07)
+        : Colors.black.withOpacity(0.04);
     final stepBorder = isDark
-        ? Colors.white.withOpacity(0.10)
-        : const Color(0xFFBFDBFE);
-    final handleColor =
-        isDark ? Colors.white.withOpacity(0.24) : const Color(0xFF93C5FD);
+        ? Colors.white.withOpacity(0.12)
+        : Colors.black.withOpacity(0.08);
+    final handleColor = isDark
+        ? Colors.white.withOpacity(0.30)
+        : Colors.black.withOpacity(0.25);
+    const radius = BorderRadius.vertical(top: Radius.circular(24));
 
-    return Container(
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: Container(
       decoration: BoxDecoration(
         color: sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: radius,
         border: Border.all(
           color: isDark
-              ? Colors.white.withOpacity(0.08)
+              ? Colors.white.withOpacity(0.12)
               : Colors.black.withOpacity(0.05),
         ),
       ),
@@ -161,6 +173,8 @@ class _NavigationGuideSheetState extends State<NavigationGuideSheet> {
               ),
             ),
           ],
+        ),
+      ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/app_localizations.dart';
 
 class TermsScreen extends StatelessWidget {
@@ -65,9 +66,11 @@ class TermsScreen extends StatelessWidget {
                   children: [
                     _contactRow(context, Icons.business_outlined, 'DD Online'),
                     const SizedBox(height: 10),
-                    _contactRow(context, Icons.email_outlined, 'support@ddonline.kg'),
+                    _contactRow(context, Icons.email_outlined, 'orozbijhodjebekov@gmail.com',
+                        url: 'mailto:orozbijhodjebekov@gmail.com'),
                     const SizedBox(height: 10),
-                    _contactRow(context, Icons.phone_outlined, '+996 (XXX) XX-XX-XX'),
+                    _contactRow(context, Icons.language_rounded, 'dd-online26.web.app',
+                        url: 'https://dd-online26.web.app'),
                     const SizedBox(height: 10),
                     _contactRow(context, Icons.location_on_outlined, loc.get('terms_contact_addr')),
                   ],
@@ -146,9 +149,10 @@ class TermsScreen extends StatelessWidget {
     );
   }
 
-  Widget _contactRow(BuildContext context, IconData icon, String text) {
+  Widget _contactRow(BuildContext context, IconData icon, String text,
+      {String? url}) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Row(
+    final row = Row(
       children: [
         Icon(icon, size: 18, color: AppColors.primary),
         const SizedBox(width: 10),
@@ -161,6 +165,17 @@ class TermsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+    if (url == null) return row;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () async {
+        try {
+          await launchUrl(Uri.parse(url),
+              mode: LaunchMode.externalApplication);
+        } catch (_) {}
+      },
+      child: row,
     );
   }
 }

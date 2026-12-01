@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'settings_icon_tint.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
@@ -47,7 +48,7 @@ class _CacheMenuItemState extends State<CacheMenuItem> {
             Image.asset(
               'assets/icons/settings/ic_cache.png',
               width: 36, height: 36, fit: BoxFit.contain,
-              color: const Color(0xFF6B7280),
+              color: settingsIconTint(context),
             ),
             const SizedBox(width: 12),
             Expanded(child: Text(loc.get('clear_cache'), style: AppTextStyles.bodyMedium)),

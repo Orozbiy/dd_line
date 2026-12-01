@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
 import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/app_localizations.dart';
@@ -7,22 +9,26 @@ import '../../../core/app_localizations.dart';
 class FilterOptions {
   final RangeValues priceRange;
   final List<String> selectedSizes;
+  final List<String> selectedColors;
   final String sortBy;
 
   FilterOptions({
     required this.priceRange,
     required this.selectedSizes,
+    this.selectedColors = const [],
     required this.sortBy,
   });
 
   FilterOptions copyWith({
     RangeValues? priceRange,
     List<String>? selectedSizes,
+    List<String>? selectedColors,
     String? sortBy,
   }) {
     return FilterOptions(
       priceRange: priceRange ?? this.priceRange,
       selectedSizes: selectedSizes ?? this.selectedSizes,
+      selectedColors: selectedColors ?? this.selectedColors,
       sortBy: sortBy ?? this.sortBy,
     );
   }
@@ -32,11 +38,15 @@ class FilterBottomSheet extends StatefulWidget {
   final FilterOptions initialOptions;
   final Function(FilterOptions) onApply;
   final ScrollController? scrollController;
+  final List<String> availableSizes;
+  final List<String> availableColors;
 
   const FilterBottomSheet({
     super.key,
     required this.initialOptions,
     required this.onApply,
+    this.availableSizes = const [],
+    this.availableColors = const [],
     this.scrollController,
   });
 
@@ -44,6 +54,8 @@ class FilterBottomSheet extends StatefulWidget {
     BuildContext context, {
     required FilterOptions initialOptions,
     required Function(FilterOptions) onApply,
+    List<String> availableSizes = const [],
+    List<String> availableColors = const [],
   }) {
     return showModalBottomSheet(
       context: context,
@@ -59,6 +71,8 @@ class FilterBottomSheet extends StatefulWidget {
         builder: (context, scrollController) => FilterBottomSheet(
           initialOptions: initialOptions,
           onApply: onApply,
+          availableSizes: availableSizes,
+          availableColors: availableColors,
           scrollController: scrollController,
         ),
       ),
@@ -72,13 +86,145 @@ class FilterBottomSheet extends StatefulWidget {
 class _FilterBottomSheetState extends State<FilterBottomSheet> {
   late RangeValues _priceRange;
   late List<String> _selectedSizes;
+  late List<String> _selectedColors;
   late String _sortBy;
   late final TextEditingController _minCtrl;
   late final TextEditingController _maxCtrl;
 
   static const double _maxPrice = 100000;
 
-  final List<String> sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
+  static Color _colorFromName(String name) {
+    final n = name.trim().toLowerCase().replaceAll('ё', 'е');
+    const map = <String, Color>{
+      'кызыл': Color(0xFFE53935),
+      'кок': Color(0xFF1E88E5),
+      'көк': Color(0xFF1E88E5),
+      'жашыл': Color(0xFF43A047),
+      'сары': Color(0xFFFDD835),
+      'кара': Color(0xFF212121),
+      'ак': Color(0xFFF5F5F5),
+      'боз': Color(0xFF9E9E9E),
+      'күрөң': Color(0xFF795548),
+      'кызгылт': Color(0xFFE91E63),
+      'нарынжы': Color(0xFFFF9800),
+      'күлгүн': Color(0xFF9C27B0),
+      'алтын': Color(0xFFFFD700),
+      'күмүш': Color(0xFFC0C0C0),
+      'красный': Color(0xFFE53935),
+      'синий': Color(0xFF1E88E5),
+      'зеленый': Color(0xFF43A047),
+      'зелёный': Color(0xFF43A047),
+      'желтый': Color(0xFFFDD835),
+      'чёрный': Color(0xFF212121),
+      'черный': Color(0xFF212121),
+      'белый': Color(0xFFF5F5F5),
+      'серый': Color(0xFF9E9E9E),
+      'коричневый': Color(0xFF795548),
+      'розовый': Color(0xFFE91E63),
+      'оранжевый': Color(0xFFFF9800),
+      'фиолетовый': Color(0xFF9C27B0),
+      'голубой': Color(0xFF03A9F4),
+      'золотой': Color(0xFFFFD700),
+      'серебряный': Color(0xFFC0C0C0),
+      'бежевый': Color(0xFFF5DEB3),
+      'red': Color(0xFFE53935),
+      'blue': Color(0xFF1E88E5),
+      'green': Color(0xFF43A047),
+      'yellow': Color(0xFFFDD835),
+      'black': Color(0xFF212121),
+      'white': Color(0xFFF5F5F5),
+      'gray': Color(0xFF9E9E9E),
+      'grey': Color(0xFF9E9E9E),
+      'brown': Color(0xFF795548),
+      'pink': Color(0xFFE91E63),
+      'orange': Color(0xFFFF9800),
+      'purple': Color(0xFF9C27B0),
+      'navy': Color(0xFF1A237E),
+      'gold': Color(0xFFFFD700),
+      'silver': Color(0xFFC0C0C0),
+      'beige': Color(0xFFF5DEB3),
+      'cream': Color(0xFFFFFDD0),
+      'maroon': Color(0xFF800000),
+      'teal': Color(0xFF009688),
+      'olive': Color(0xFF808000),
+      'coral': Color(0xFFFF6347),
+      'turquoise': Color(0xFF40E0D0),
+    };
+    final exact = map[n];
+    if (exact != null) return exact;
+
+    // Модификаторлор: кочкул/тёмно-... же ачык/светло-...
+    final isDarkMod =
+        RegExp(r'(темн|кочкул|күңүрт|кунурт|dark|deep)').hasMatch(n);
+    final isLightMod = RegExp(r'(светл|ачык|light|pale)').hasMatch(n);
+
+    // Түс сөздөрүн таап алуу (сөз башы боюнча, мисалы "красная" → "красн")
+    const stems = <String, Color>{
+      'красн': Color(0xFFE53935),
+      'кызыл': Color(0xFFE53935),
+      'син': Color(0xFF1E88E5),
+      'көк': Color(0xFF1E88E5),
+      'кок': Color(0xFF1E88E5),
+      'зелен': Color(0xFF43A047),
+      'жашыл': Color(0xFF43A047),
+      'желт': Color(0xFFFDD835),
+      'жолт': Color(0xFFFDD835),
+      'сары': Color(0xFFFDD835),
+      'черн': Color(0xFF212121),
+      'кара': Color(0xFF212121),
+      'бел': Color(0xFFF5F5F5),
+      'ак': Color(0xFFF5F5F5),
+      'сер': Color(0xFF9E9E9E),
+      'боз': Color(0xFF9E9E9E),
+      'коричнев': Color(0xFF795548),
+      'күрөң': Color(0xFF795548),
+      'курон': Color(0xFF795548),
+      'розов': Color(0xFFE91E63),
+      'кызгылт': Color(0xFFE91E63),
+      'оранж': Color(0xFFFF9800),
+      'нарынж': Color(0xFFFF9800),
+      'фиолет': Color(0xFF9C27B0),
+      'күлгүн': Color(0xFF9C27B0),
+      'голуб': Color(0xFF03A9F4),
+      'бирюз': Color(0xFF40E0D0),
+      'золот': Color(0xFFFFD700),
+      'алтын': Color(0xFFFFD700),
+      'серебр': Color(0xFFC0C0C0),
+      'күмүш': Color(0xFFC0C0C0),
+      'беж': Color(0xFFF5DEB3),
+      'бордов': Color(0xFF800000),
+      'хаки': Color(0xFF808000),
+      'салат': Color(0xFF9CCC65),
+    };
+    Color? base;
+    final tokens =
+        n.split(RegExp(r'[^a-zа-яөүңһ]+')).where((x) => x.isNotEmpty);
+    for (final tk in tokens.toList().reversed) {
+      for (final entry in stems.entries) {
+        final k = entry.key;
+        final hit = k.length <= 2 ? tk == k : tk.startsWith(k);
+        if (hit) {
+          base = entry.value;
+          break;
+        }
+      }
+      if (base != null) break;
+    }
+    if (base == null) return const Color(0xFF9E9E9E);
+    final hsl = HSLColor.fromColor(base);
+    if (isDarkMod) {
+      return hsl
+          .withLightness((hsl.lightness * 0.55).clamp(0.05, 1.0))
+          .toColor();
+    }
+    if (isLightMod) {
+      return hsl
+          .withLightness(
+              (hsl.lightness + (1 - hsl.lightness) * 0.5).clamp(0.0, 0.95))
+          .toColor();
+    }
+    return base;
+  }
 
   final List<Map<String, String>> _sortValues = [
     {'value': 'popular', 'icon': '🔥', 'key': 'sort_popular'},
@@ -92,9 +238,11 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
   void initState() {
     super.initState();
     _priceRange = widget.initialOptions.priceRange;
-    _minCtrl = TextEditingController(text: _priceRange.start.toInt().toString());
+    _minCtrl =
+        TextEditingController(text: _priceRange.start.toInt().toString());
     _maxCtrl = TextEditingController(text: _priceRange.end.toInt().toString());
     _selectedSizes = List.from(widget.initialOptions.selectedSizes);
+    _selectedColors = List.from(widget.initialOptions.selectedColors);
     _sortBy = widget.initialOptions.sortBy;
   }
 
@@ -109,6 +257,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     setState(() {
       _priceRange = const RangeValues(0, _maxPrice);
       _selectedSizes = [];
+      _selectedColors = [];
       _sortBy = 'default';
       _minCtrl.text = '0';
       _maxCtrl.text = _maxPrice.toInt().toString();
@@ -119,6 +268,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
     int count = 0;
     if (_priceRange.start > 0 || _priceRange.end < _maxPrice) count++;
     if (_selectedSizes.isNotEmpty) count++;
+    if (_selectedColors.isNotEmpty) count++;
     if (_sortBy != 'default') count++;
     return count;
   }
@@ -193,12 +343,9 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
         ? Colors.white.withOpacity(0.06)
         : Colors.black.withOpacity(0.03);
     final textColor = isDark ? Colors.white : AppColors.black;
-    final sizeUnselBg = isDark
-        ? Colors.white.withOpacity(0.06)
-        : Colors.black.withOpacity(0.03);
-    final sizeUnselBorder = isDark
-        ? Colors.white.withOpacity(0.12)
-        : Colors.black.withOpacity(0.08);
+    final subtitleColor = isDark ? AppColors.grey400 : AppColors.grey500;
+    isDark ? Colors.white.withOpacity(0.06) : Colors.black.withOpacity(0.03);
+    isDark ? Colors.white.withOpacity(0.12) : Colors.black.withOpacity(0.08);
 
     return ClipRRect(
       borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -348,8 +495,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                             ),
                           ),
                           Padding(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             child: Text('—',
                                 style: AppTextStyles.bodyMedium
                                     .copyWith(color: textColor)),
@@ -437,60 +583,189 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                       Divider(color: dividerColor),
                       const SizedBox(height: 20),
 
-                      // ── 3. РАЗМЕР ──
-                      Text(
-                        loc.get('size_label'),
-                        style: AppTextStyles.headingSmall
-                            .copyWith(color: textColor),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: sizes.map((size) {
-                          final isSelected = _selectedSizes.contains(size);
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                if (isSelected) {
-                                  _selectedSizes.remove(size);
-                                } else {
-                                  _selectedSizes.add(size);
-                                }
-                              });
-                            },
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              width: 60,
-                              height: 48,
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? AppColors.primary
-                                    : sizeUnselBg,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : sizeUnselBorder,
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  size,
-                                  style: AppTextStyles.labelLarge.copyWith(
+                      // ══════════════ 4. РАЗМЕР — динамикалуу ══════════════
+                      if (widget.availableSizes.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Text(
+                              loc.get('size_label'),
+                              style: AppTextStyles.headingSmall
+                                  .copyWith(color: textColor),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '(${widget.availableSizes.length} вариант)',
+                              style: AppTextStyles.labelSmall
+                                  .copyWith(color: subtitleColor),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        LayoutBuilder(builder: (context, cons) {
+                          final maxLen = widget.availableSizes.fold<int>(
+                              0, (m, s) => s.length > m ? s.length : m);
+                          final cols = maxLen > 6 ? 3 : (maxLen > 3 ? 4 : 5);
+                          const gap = 10.0;
+                          final itemW =
+                              (cons.maxWidth - gap * (cols - 1)) / cols;
+                          return Wrap(
+                            spacing: gap,
+                            runSpacing: gap,
+                            children: widget.availableSizes.map((size) {
+                              final isSelected = _selectedSizes.contains(size);
+                              return GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    if (isSelected) {
+                                      _selectedSizes.remove(size);
+                                    } else {
+                                      _selectedSizes.add(size);
+                                    }
+                                  });
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  width: itemW,
+                                  height: 44,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 6),
+                                  decoration: BoxDecoration(
                                     color: isSelected
-                                        ? Colors.white
-                                        : textColor,
+                                        ? AppColors.primary
+                                        : (isDark
+                                            ? Colors.white.withOpacity(0.06)
+                                            : Colors.black.withOpacity(0.03)),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                          : (isDark
+                                              ? Colors.white.withOpacity(0.12)
+                                              : Colors.black.withOpacity(0.08)),
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      size,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTextStyles.labelLarge.copyWith(
+                                        color: isSelected
+                                            ? Colors.white
+                                            : textColor,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            }).toList(),
                           );
-                        }).toList(),
-                      ),
+                        }),
+                        const SizedBox(height: 20),
+                        Divider(color: dividerColor),
+                        const SizedBox(height: 20),
+                      ],
 
-                      const SizedBox(height: 32),
+                      // ══════════════ 5. ТҮС — динамикалуу ══════════════
+                      if (widget.availableColors.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            Text(
+                              'Түс / Цвет',
+                              style: AppTextStyles.headingSmall
+                                  .copyWith(color: textColor),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '(${widget.availableColors.length} вариант)',
+                              style: AppTextStyles.labelSmall
+                                  .copyWith(color: subtitleColor),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          children: widget.availableColors.map((colorName) {
+                            final isSelected =
+                                _selectedColors.contains(colorName);
+                            final colorValue = _colorFromName(colorName);
+                            final isLight = colorValue.computeLuminance() > 0.6;
+                            return GestureDetector(
+                              onTap: () {
+                                setState(() {
+                                  if (isSelected) {
+                                    _selectedColors.remove(colorName);
+                                  } else {
+                                    _selectedColors.add(colorName);
+                                  }
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 200),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? colorValue
+                                      : (isDark
+                                          ? Colors.white.withOpacity(0.06)
+                                          : Colors.black.withOpacity(0.03)),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? colorValue
+                                        : (isDark
+                                            ? Colors.white.withOpacity(0.15)
+                                            : Colors.black.withOpacity(0.1)),
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 16,
+                                      height: 16,
+                                      decoration: BoxDecoration(
+                                        color: colorValue,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: isDark
+                                              ? Colors.white.withOpacity(0.2)
+                                              : Colors.black.withOpacity(0.15),
+                                          width: 1,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      colorName,
+                                      style: AppTextStyles.labelMedium.copyWith(
+                                        color: isSelected
+                                            ? (isLight
+                                                ? Colors.black87
+                                                : Colors.white)
+                                            : textColor,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 32),
+                      ],
+
+                      if (widget.availableSizes.isEmpty &&
+                          widget.availableColors.isEmpty)
+                        const SizedBox(height: 12),
                     ],
                   ),
                 ),
@@ -520,6 +795,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                         widget.onApply(FilterOptions(
                           priceRange: _priceRange,
                           selectedSizes: _selectedSizes,
+                          selectedColors: _selectedColors,
                           sortBy: _sortBy,
                         ));
                         Navigator.pop(context);

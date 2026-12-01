@@ -75,18 +75,18 @@ class _HomeBottomNavState extends State<HomeBottomNav>
 
   // ── Тамчынын позициясы (таб бирдигинде, 0..4) — пружина башкарат ──
   late final AnimationController _pos;
-  int _targetIdx = 0;
+  double _downDx = 0;
+  bool _dragging = false;
 
   static const SpringDescription _spring = SpringDescription(
     mass: 1,
-    stiffness: 520,
-    damping: 27,
+    stiffness: 1000,
+    damping: 64, // ≥ 2·√k — тербөөсүз, жылмакай токтойт
   );
 
   @override
   void initState() {
     super.initState();
-    _targetIdx = widget.currentTab;
     _pos = AnimationController.unbounded(
       vsync: this,
       value: widget.currentTab.toDouble(),
@@ -97,7 +97,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
   void didUpdateWidget(covariant HomeBottomNav old) {
     super.didUpdateWidget(old);
     if (old.currentTab != widget.currentTab && _touchedIndex == null) {
-      _moveTo(widget.currentTab);
+      _springTo(widget.currentTab.toDouble());
     }
   }
 
@@ -107,11 +107,9 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     super.dispose();
   }
 
-  void _moveTo(int idx) {
-    if (idx == _targetIdx) return;
-    _targetIdx = idx;
+  void _springTo(double target) {
     _pos.animateWith(
-      SpringSimulation(_spring, _pos.value, idx.toDouble(), _pos.velocity),
+      SpringSimulation(_spring, _pos.value, target, _pos.velocity),
     );
   }
 
@@ -122,30 +120,56 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     return idx.clamp(0, _tabCount - 1);
   }
 
-  void _touch(double dx, double totalWidth) {
-    final idx = _indexAtDx(dx, totalWidth);
+  void _setTouched(int idx) {
     if (_touchedIndex == idx) return;
     if (_touchedIndex != null) _slid = true; // башка баскычка жылды
     HapticFeedback.selectionClick();
     setState(() => _touchedIndex = idx);
-    _moveTo(idx);
   }
 
-  void _release(double dx, double totalWidth) {
+  void _touchDown(double dx, double totalWidth) {
+    _slid = false;
+    _downDx = dx;
+    _dragging = false;
     final idx = _indexAtDx(dx, totalWidth);
+    _downIndex = idx;
+    _setTouched(idx);
+    _springTo(idx.toDouble()); // басканда тамчы ошол баскычка жылат
+  }
+
+  // Манжа сүрүлүп жатканда тамчы манжанын артынан түз (секирбей) жүрөт
+  void _touchMove(double dx, double totalWidth) {
+    if (!_dragging) {
+      if ((dx - _downDx).abs() < 8) return;
+      _dragging = true;
+    }
+    final tabW = totalWidth / _tabCount;
+    _pos.stop();
+    _pos.value = (dx / tabW - 0.5).clamp(0.0, _tabCount - 1.0).toDouble();
+    _setTouched(_indexAtDx(dx, totalWidth));
+  }
+
+  // Манжа көтөрүлгөндө гана экран алмашат, тамчы ошол баскычка отурат
+  void _release(double dx, double totalWidth) {
+    final idx = _dragging
+        ? _indexAtDx(dx, totalWidth)
+        : (_touchedIndex ?? _indexAtDx(dx, totalWidth));
     final wasTap = !_slid && idx == _downIndex;
+    _dragging = false;
     setState(() => _touchedIndex = null);
-    _moveTo(idx);
-    // Экран колду көтөргөндө гана алмашат (сүрүп жатканда эмес)
+    _pos.stop();
+    _springTo(idx.toDouble());
     if (widget.currentTab != idx) widget.onTabSelected(idx);
     if (wasTap) widget.onTabTapped?.call(idx);
   }
 
   void _endTouch() {
+    _dragging = false;
     if (_touchedIndex != null) {
       setState(() => _touchedIndex = null);
     }
-    _moveTo(widget.currentTab);
+    _pos.stop();
+    _springTo(widget.currentTab.toDouble());
   }
 
   @override
@@ -203,13 +227,10 @@ class _HomeBottomNavState extends State<HomeBottomNav>
 
                   return Listener(
                     behavior: HitTestBehavior.opaque,
-                    onPointerDown: (e) {
-                      _slid = false;
-                      _downIndex = _indexAtDx(e.localPosition.dx, totalWidth);
-                      _touch(e.localPosition.dx, totalWidth);
-                    },
+                    onPointerDown: (e) =>
+                        _touchDown(e.localPosition.dx, totalWidth),
                     onPointerMove: (e) =>
-                        _touch(e.localPosition.dx, totalWidth),
+                        _touchMove(e.localPosition.dx, totalWidth),
                     onPointerUp: (e) =>
                         _release(e.localPosition.dx, totalWidth),
                     onPointerCancel: (_) => _endTouch(),
@@ -221,7 +242,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
                           builder: (context, _) {
                             final v = _pos.velocity; // таб/сек
                             final stretch =
-                                (v.abs() * 0.045).clamp(0.0, 0.7).toDouble();
+                                (v.abs() * 0.012).clamp(0.0, 0.25).toDouble();
                             final w = tabW * (0.80 + stretch);
                             final h = HomeBottomNav.navHeight -
                                 14 -

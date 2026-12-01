@@ -1,4 +1,5 @@
 ﻿import 'dart:ui';
+import '../widgets/settings_icon_tint.dart';
 import 'package:flutter/material.dart';
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/dd_design.dart';
@@ -197,7 +198,7 @@ class SettingsScreen extends StatelessWidget {
                             Image.asset(
                               'assets/icons/settings/ic_suggestion.png',
                               width: 36, height: 36, fit: BoxFit.contain,
-                              color: const Color(0xFF6B7280),
+                              color: settingsIconTint(context),
                             ),
                             const SizedBox(width: 12),
                             Expanded(

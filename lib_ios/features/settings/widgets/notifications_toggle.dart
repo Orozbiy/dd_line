@@ -1,4 +1,5 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'settings_icon_tint.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/theme/app_colors.dart';
@@ -47,8 +48,7 @@ class _NotificationsToggleState extends State<NotificationsToggle> {
         children: [
           Image.asset(
             'assets/icons/settings/ic_notifications.png',
-            width: 36, height: 36, fit: BoxFit.contain,
-          ),
+            width: 36, height: 36, fit: BoxFit.contain, color: settingsIconTint(context)),
           const SizedBox(width: 12),
           Expanded(child: Text(loc.get('notifications'),
               style: AppTextStyles.bodyMedium.copyWith(color: textColor))),

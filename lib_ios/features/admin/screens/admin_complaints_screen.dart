@@ -813,8 +813,12 @@ class _ComplaintDetailSheet extends StatelessWidget {
               GestureDetector(
                 onTap: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
-                    builder: (_) => FullscreenImageScreen(
+                  PageRouteBuilder(
+                    opaque: false,
+                    barrierColor: Colors.transparent,
+                    transitionsBuilder: (_, anim, __, child) =>
+                        FadeTransition(opacity: anim, child: child),
+                    pageBuilder: (_, __, ___) => FullscreenImageScreen(
                       images: [screenshotUrl],
                       initialIndex: 0,
                       heroTag: 'complaint_shot_$complaintId',

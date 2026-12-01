@@ -1,3 +1,4 @@
+import '../widgets/call_mode_sheet.dart';
 import 'package:flutter/material.dart';
 
 import '../../../config/theme/app_colors.dart';
@@ -6,6 +7,7 @@ import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart';
+import '../../auth/screens/welcome_screen.dart';
 import '../../chat/models/chat_model.dart';
 import '../../chat/screens/chat_list_screen.dart';
 import '../../chat/services/chat_service.dart';
@@ -15,9 +17,7 @@ import '../services/seller_service.dart';
 import '../widgets/working_hours_sheet.dart';
 import 'location_picker_screen.dart';
 import 'seller_admin_chat_banner.dart';
-import 'seller_close_account_screen.dart';
 import 'seller_edit_profile_screen.dart';
-import 'seller_entrance_screen.dart';
 import 'seller_notifications_screen.dart';
 import 'seller_product_screen.dart';
 import 'seller_rules_screen.dart';
@@ -39,11 +39,28 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
   String _workStart = '09:00';
   String _workEnd = '18:00';
   String _workDays = 'Дш-Жм';
+  String _callMode = 'direct'; // 'direct' | 'request'
 
   @override
   void initState() {
     super.initState();
     _loadSeller();
+    _loadCallMode();
+  }
+
+  // Чалуу режими (profiles.call_mode). Колонка жок болсо — демейки 'direct'.
+  Future<void> _loadCallMode() async {
+    try {
+      final row = await supabase
+          .from('profiles')
+          .select('call_mode')
+          .eq('id', widget.uid)
+          .maybeSingle();
+      final mode = row?['call_mode'] as String?;
+      if (mounted && mode != null) {
+        setState(() => _callMode = mode == 'request' ? 'request' : 'direct');
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadSeller() async {
@@ -93,19 +110,6 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
               child: Text(loc.get('no'),
                   style: const TextStyle(color: AppColors.grey500))),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        SellerCloseAccountScreen(sellerUid: _seller!.uid),
-                  ));
-            },
-            child: Text(loc.get('dash_close_account'),
-                style: const TextStyle(color: AppColors.error)),
-          ),
-          TextButton(
             onPressed: () async {
               Navigator.pop(context);
               await supabase.auth.signOut();
@@ -113,8 +117,7 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
               if (!mounted) return;
               Navigator.pushAndRemoveUntil(
                   context,
-                  MaterialPageRoute(
-                      builder: (_) => const SellerEntranceScreen()),
+                  MaterialPageRoute(builder: (_) => const WelcomeScreen()),
                   (route) => false);
             },
             child: Text(loc.get('yes'),
@@ -635,6 +638,27 @@ class _SellerDashboardScreenState extends State<SellerDashboardScreen> {
                   title: loc.get('dash_change_phone'),
                   subtitle: loc.get('dash_change_phone_sub'),
                   onTap: () => _showChangePhoneSheet()),
+              const SizedBox(height: 10),
+
+              _buildMenuItem(context,
+                  icon: '☎️',
+                  title: loc.locale.languageCode == 'ru'
+                      ? 'Режим звонков'
+                      : 'Чалуу режими',
+                  subtitle: CallModeSheet.modeTitle(
+                      _callMode, loc.locale.languageCode == 'ru'),
+                  onTap: () async {
+                    final mode = await showModalBottomSheet<String>(
+                      context: context,
+                      isScrollControlled: true,
+                      backgroundColor: Colors.transparent,
+                      builder: (_) => CallModeSheet(
+                          sellerUid: widget.uid, initialMode: _callMode),
+                    );
+                    if (mode != null && mounted) {
+                      setState(() => _callMode = mode);
+                    }
+                  }),
               const SizedBox(height: 10),
 
               // _buildSubscriptionButton(loc, isDark),

@@ -1,14 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import '../../../core/widgets/shimmer_loading.dart';
-import 'dart:math';
 
 import '../../../config/theme/app_colors.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/app_localizations.dart';
-import '../../../core/supabase_client.dart';
-import '../../../data/models/product_model.dart';
 import '../../../core/dd_image_cache.dart';
+import '../../../core/supabase_client.dart';
+import '../../../core/widgets/shimmer_loading.dart';
+import '../../../data/models/product_model.dart';
 
 String _thumbUrl(String url, {int width = 480}) {
   if (url.isEmpty) return url;
@@ -21,13 +20,18 @@ String _thumbUrl(String url, {int width = 480}) {
 /// Scroll астына жакындаганда автоматтык 20+20 pagination.
 class RecommendedProductsSection extends StatefulWidget {
   final String currentProductId;
+
+  /// Ушул сатуучунун (дүкөндүн) товарлары гана көрсөтүлөт
+  final String shopId;
   final Widget Function(ProductModel product)? productBuilder;
+
   /// Сырткы ScrollController — scroll астына жакындаганда дагы жүктөйт
   final ScrollController? scrollController;
 
   const RecommendedProductsSection({
     super.key,
     required this.currentProductId,
+    required this.shopId,
     this.productBuilder,
     this.scrollController,
   });
@@ -42,10 +46,9 @@ class _RecommendedProductsSectionState
   final List<ProductModel> _products = [];
   bool _loading = true;
   bool _loadingMore = false;
-  final _rnd = Random();
 
   static const int _pageSize = 20; // Бир жолу 20 товар
-  static const int _maxFetch = 60; // Суpabaseдан максималдуу
+  static const int _maxFetch = 50; // Максимум 50 товар
 
   int _showCount = _pageSize; // Азырынча канча товар көрсөтүлөт
 
@@ -91,11 +94,16 @@ class _RecommendedProductsSectionState
   }
 
   Future<void> _load() async {
+    if (widget.shopId.isEmpty) {
+      if (mounted) setState(() => _loading = false);
+      return;
+    }
     try {
       final data = await supabase
           .from('products')
           .select('*, stores(store_name)')
           .eq('is_active', true)
+          .eq('store_id', widget.shopId)
           .neq('id', widget.currentProductId)
           .order('created_at', ascending: false)
           .limit(_maxFetch);
@@ -103,8 +111,7 @@ class _RecommendedProductsSectionState
       final list = (data as List)
           .cast<Map<String, dynamic>>()
           .map((row) => ProductModel.fromMap(row))
-          .toList()
-        ..shuffle(_rnd);
+          .toList();
 
       if (mounted) {
         setState(() {
@@ -135,13 +142,13 @@ class _RecommendedProductsSectionState
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
           child: Row(
             children: [
-              const Icon(Icons.auto_awesome_rounded,
+              const Icon(Icons.storefront_rounded,
                   size: 18, color: AppColors.primary),
               const SizedBox(width: 6),
               Text(
                 loc.locale.languageCode == 'ru'
-                    ? 'Рекомендуем'
-                    : 'Сунушталгандар',
+                    ? 'Товары продавца'
+                    : 'Сатуучунун товарлары',
                 style: AppTextStyles.headingMedium,
               ),
             ],
@@ -188,7 +195,8 @@ class _RecommendedProductsSectionState
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: SizedBox(
-                  width: 20, height: 20,
+                  width: 20,
+                  height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     color: AppColors.primary,
@@ -321,8 +329,8 @@ class _RecommendedCard extends StatelessWidget {
                   ] else
                     Text(
                       '${product.price.toStringAsFixed(0)} $cur',
-                      style: AppTextStyles.labelLarge.copyWith(
-                          color: AppColors.primary, fontSize: 17),
+                      style: AppTextStyles.labelLarge
+                          .copyWith(color: AppColors.primary, fontSize: 17),
                     ),
                   if ((product.rating ?? 0) > 0) ...[
                     const SizedBox(height: 4),
@@ -338,8 +346,8 @@ class _RecommendedCard extends StatelessWidget {
                       if ((product.ratingCount ?? 0) > 0)
                         Text(
                           ' (${product.ratingCount})',
-                          style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.grey400, fontSize: 16),
+                          style: AppTextStyles.labelSmall
+                              .copyWith(color: AppColors.grey400, fontSize: 16),
                         ),
                     ]),
                   ],

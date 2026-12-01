@@ -1,3 +1,10 @@
+// ══════════════════════════════════════════════════════
+// БӨЛҮШҮҮ — системанын чыныгы "Share" терезеси
+//
+// Жасалма (өзүбүз тарткан) тизме эмес — Android/iOS'тун өзүнүн бөлүшүү
+// менюсу ачылат: WhatsApp, Telegram, Instagram, SMS ж.б. — телефонда
+// орнотулган бардык тиркемелер. Товардын сүрөтү + аты + баасы + шилтеме.
+// ══════════════════════════════════════════════════════
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -7,29 +14,43 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../data/models/product_model.dart';
 import '../../../core/app_localizations.dart';
+import '../../../data/models/product_model.dart';
 
 class ShareWidget {
+  static const String _webBase = 'https://dd-online-web.web.app/product';
+  static const String _playStore =
+      'https://play.google.com/store/apps/details?id=com.ddonline.app';
+  static const String _appStore = 'https://apps.apple.com/kg/app/dd-online/id6830260768?l=ru';
 
   static Future<void> show(BuildContext context, ProductModel product) async {
-    // Universal link: Android тиркеме орнотулган болсо ачат, болбосо веб.
-    // iOS үчүн App Store шилтемеси кошулат.
-// iOS App Store
-    final text = '🛍 \${product.name}\n'
-        '💰 \${product.priceFormatted}\n\n'
-        '👉 \$webUrl\n\n'
-        '📲 Колдонмону жүктөп ал:\n'
-        'Android: \$_playStore\n'
-        'iOS: \$_appStore';
+    final webUrl = '$_webBase/${product.id}';
+    final isRu = Localizations.localeOf(context).languageCode == 'ru';
+    final text = '🛍 ${product.name}\n'
+        '💰 ${product.priceFormatted}\n\n'
+        '📲 ${isRu ? 'Скачать приложение DD Online:' : 'DD Online тиркемесин жүктөп алуу:'}\n'
+        'Android: $_playStore\n'
+        'iPhone: $_appStore\n\n'
+        '👉 ${isRu ? 'Открыть товар в приложении:' : 'Товарды тиркемеден ачуу:'}\n'
+        '$webUrl';
 
     // Бөлүшүү аймагы (iPad үчүн керек)
     final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null ? box.localToGlobal(Offset.zero) & box.size : null;
+    final origin =
+        box != null ? box.localToGlobal(Offset.zero) & box.size : null;
 
+    // Веб: сүрөт файлы жок, текст гана
+    if (kIsWeb) {
+      await Share.share(text, subject: product.name);
+      return;
+    }
+
+    final loc = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger?.showSnackBar(SnackBar(
-      content: Text('${AppLocalizations.of(context).get('image_preparing')}...'),
+      content: Text(loc.locale.languageCode == 'ru'
+          ? 'Подготовка изображения...'
+          : 'Сүрөт даярдалып жатат...'),
       duration: const Duration(seconds: 2),
     ));
 
@@ -50,7 +71,8 @@ class ShareWidget {
       }
     }
 
-    await Share.share(text, sharePositionOrigin: origin);
+    // Сүрөт даярдалбаса — текст менен гана бөлүшөбүз
+    await Share.share(text, subject: product.name, sharePositionOrigin: origin);
   }
 
   /// Товардын 1-сүрөтүн JPG файл катары даярдайт.

@@ -72,6 +72,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
   final ValueNotifier<bool> _buttonsVisible = ValueNotifier<bool>(true);
   final ScrollController _pageScrollController = ScrollController();
 
+  bool _showExtras = false;
+
   @override
   void initState() {
     super.initState();
@@ -84,6 +86,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
     final earlyUid = widget.product.sellerUid;
     if (earlyUid != null && earlyUid.isNotEmpty) _loadSellerProfile(earlyUid);
     _loadFullProductData();
+    // Окшош/сатуучунун товарлары: экран ачылып, анимация бүткөндөн кийин
+    Future.delayed(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _showExtras = true);
+    });
   }
 
   @override
@@ -411,8 +417,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                 context,
                 PageRouteBuilder(
                   opaque: false,
-                  barrierColor: Colors.black,
+                  barrierColor: Colors.transparent,
                   transitionDuration: const Duration(milliseconds: 250),
+                  reverseTransitionDuration: const Duration(milliseconds: 200),
+                  transitionsBuilder: (_, anim, __, child) =>
+                      FadeTransition(opacity: anim, child: child),
                   pageBuilder: (_, __, ___) => FullscreenImageScreen(
                     images: allImages,
                     initialIndex: index,
@@ -805,7 +814,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           padding: const EdgeInsets.all(8),
                           child: Icon(
                               isFav ? Icons.favorite : Icons.favorite_border,
-                              color: isFav ? Colors.red : AppColors.grey600)),
+                              color: isFav
+                                  ? Colors.red
+                                  : (isDark ? Colors.white : AppColors.grey600))),
                     ),
                   ),
                   GestureDetector(
@@ -820,7 +831,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                         child: Image.asset(
                           'assets/icons/nav/ic_share.png',
                           width: 22, height: 22,
-                          color: AppColors.grey600,
+                          color: isDark ? Colors.white : AppColors.grey600,
                         ),
                       ),
                     ),
@@ -1320,6 +1331,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 12),
                               child: ReviewSection(productId: _product.id)),
+                          // Оор бөлүмдөр экран ачылгандан кийин гана жүктөлөт (тез ачылуу үчүн)
+                          if (_showExtras) ...[
                           SimilarProductsSection(
                             initialProducts: const [],
                             currentProductId: _product.id,
@@ -1329,9 +1342,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen>
                           ),
                           RecommendedProductsSection(
                             currentProductId: _product.id,
+                            shopId: _product.shopId,
                             productBuilder: (p) => ProductDetailScreen(product: p),
                             scrollController: _pageScrollController,
                           ),
+                          ],
                           const SizedBox(height: 100),
                         ],
                       ),

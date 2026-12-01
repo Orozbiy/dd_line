@@ -207,18 +207,48 @@ class _ProductCardState extends State<ProductCard>
                     if (isNew && !hasDiscount)
                       Positioned(
                         top: 8, left: 8,
+                        // Жаңы чыккан белгиси: жалбырак формасындагы кичинекей жашыл тег
                         child: Container(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: badgePadH, vertical: badgePadV),
+                          padding: EdgeInsets.fromLTRB(badgePadH * 0.8,
+                              badgePadV * 0.6, badgePadH * 1.1, badgePadV * 0.6),
                           decoration: BoxDecoration(
-                            color: AppColors.success,
-                            borderRadius: BorderRadius.circular(badgeRadius),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF34D399), Color(0xFF16A34A)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(badgeRadius * 1.5),
+                              bottomRight: Radius.circular(badgeRadius * 1.5),
+                              topRight: Radius.circular(badgeRadius * 0.25),
+                              bottomLeft: Radius.circular(badgeRadius * 0.25),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF16A34A).withOpacity(0.35),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
                           ),
-                          child: Text(AppLocalizations.of(context).get('badge_new'),
-                              style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: badgeFontSize,
-                                  fontWeight: FontWeight.bold)),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.auto_awesome_rounded,
+                                  size: badgeFontSize * 0.8,
+                                  color: Colors.white),
+                              SizedBox(width: badgePadH * 0.4),
+                              Text(
+                                  AppLocalizations.of(context)
+                                      .get('badge_new'),
+                                  style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: badgeFontSize * 0.78,
+                                      height: 1.1,
+                                      letterSpacing: 0.2,
+                                      fontWeight: FontWeight.w800)),
+                            ],
+                          ),
                         ),
                       ),
 
@@ -265,7 +295,7 @@ class _ProductCardState extends State<ProductCard>
               // МААЛЫМАТ — авто бийиктик
               // ══════════════════════════════
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 8, 10, 2),
+                padding: const EdgeInsets.fromLTRB(10, 3, 10, 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -280,11 +310,11 @@ class _ProductCardState extends State<ProductCard>
                         fontSize: 18,   // ат
                         fontWeight: FontWeight.w700,
                         color: textColor,
-                        height: 1.3,
+                        height: 1.15,
                       ),
                     ),
 
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 3),
 
                     // Баа же Келишим
                     Builder(builder: (context) {
@@ -332,30 +362,25 @@ class _ProductCardState extends State<ProductCard>
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '${widget.product.price.toStringAsFixed(0)} сом',
-                              style: TextStyle(
+                            _FitPrice(text: '${widget.product.price.toStringAsFixed(0)} сом', style: TextStyle(
                                 fontSize: 15,
                                 color: subColor,
                                 decoration: TextDecoration.lineThrough,
                                 decorationColor: subColor,
                                 height: 1.2,
-                              ),
-                            ),
+                              )),
                             const SizedBox(height: 1),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.baseline,
                               textBaseline: TextBaseline.alphabetic,
                               children: [
-                                Text(
-                                  '${widget.product.discountedPrice!.toStringAsFixed(0)} сом',
-                                  style: const TextStyle(
+                                Flexible(
+ child: _FitPrice(text: '${widget.product.discountedPrice!.toStringAsFixed(0)} сом', style: const TextStyle(
                                     fontSize: 19,
                                     fontWeight: FontWeight.w800,
                                     color: AppColors.error,
                                     height: 1.1,
-                                  ),
-                                ),
+                                  ))),
                                 const SizedBox(width: 6),
                                 Text(pricingLabel,
                                     style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: pricingColor, height: 1.1)),
@@ -368,15 +393,13 @@ class _ProductCardState extends State<ProductCard>
                           crossAxisAlignment: CrossAxisAlignment.baseline,
                           textBaseline: TextBaseline.alphabetic,
                           children: [
-                            Text(
-                              '${widget.product.price.toStringAsFixed(0)} сом',
-                              style: TextStyle(
+                            Flexible(
+ child: _FitPrice(text: '${widget.product.price.toStringAsFixed(0)} сом', style: TextStyle(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w800,
                                 color: pricingColor,
                                 height: 1.1,
-                              ),
-                            ),
+                              ))),
                             const SizedBox(width: 6),
                             Text(pricingLabel,
                                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: pricingColor, height: 1.1)),
@@ -420,5 +443,41 @@ class _ProductCardState extends State<ProductCard>
         ),
       ),
     );
+  }
+}
+
+
+/// Баа тексти: батпаса шрифт эң көп 3 пунктка кичирейет, дагы батпаса "..." менен бүтөт.
+class _FitPrice extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+  const _FitPrice({required this.text, required this.style});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, c) {
+      final base = style.fontSize ?? 14;
+      final maxW = c.maxWidth;
+      double size = base;
+      if (maxW.isFinite) {
+        final minSize = base - 3;
+        while (true) {
+          final tp = TextPainter(
+            text: TextSpan(text: text, style: style.copyWith(fontSize: size)),
+            maxLines: 1,
+            textDirection: TextDirection.ltr,
+          )..layout();
+          if (tp.width <= maxW || size <= minSize) break;
+          size -= 1;
+        }
+      }
+      return Text(
+        text,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+        style: style.copyWith(fontSize: size),
+      );
+    });
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'settings_icon_tint.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../config/theme/app_colors.dart';
@@ -8,7 +9,7 @@ import '../../../core/app_localizations.dart';
 class SupportMenuItem extends StatelessWidget {
   const SupportMenuItem({super.key});
 
-  static const String _supportEmail = 'orozbijhodzebekov@gmail.com';
+  static const String _supportEmail = 'orozbijhodjebekov@gmail.com';
 
   Future<void> _openSupport(BuildContext context) async {
     final loc = AppLocalizations.of(context);
@@ -47,7 +48,7 @@ class SupportMenuItem extends StatelessWidget {
               width: 36,
               height: 36,
               fit: BoxFit.contain,
-              color: const Color(0xFF6B7280),
+              color: settingsIconTint(context),
             ),
             const SizedBox(width: 12),
             Expanded(

@@ -7,6 +7,7 @@ import '../../../core/supabase_client.dart';
 import '../models/seller_model.dart';
 import '../services/seller_service.dart';
 import '../../home/screens/home_screen.dart';
+import '../../../core/seller_session_service.dart';
 import 'seller_dashboard_screen.dart';
 import 'seller_login_screen.dart';
 
@@ -49,7 +50,8 @@ class _SellerPendingScreenState extends State<SellerPendingScreen>
     if (!mounted || seller == null) return;
 if (seller.status == SellerStatus.approved) {
       _timer?.cancel();
-      // ✅ Активдештирилди — dashboard га өт
+      // ✅ Активдештирилди — сессияны сактап, dashboard га өт
+      await SellerSessionService.instance.saveSession(seller.uid);
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => SellerDashboardScreen(uid: seller.uid)),
