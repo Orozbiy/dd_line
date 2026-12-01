@@ -979,6 +979,9 @@ class AppLocalizations {
     'msg_action_reply': 'Жооп берүү',
     'msg_action_copy': 'Көчүрүү',
     'msg_action_delete': 'Жок кылуу',
+    'msg_action_select': 'Тандоо',
+    'msg_action_edit': 'Түзөтүү',
+    'clear_cache': 'Кэшти тазалоо',
   };
 
   static const _ru = {
@@ -1954,6 +1957,9 @@ class AppLocalizations {
     'msg_action_reply': 'Ответить',
     'msg_action_copy': 'Копировать',
     'msg_action_delete': 'Удалить',
+    'msg_action_select': 'Выделить',
+    'msg_action_edit': 'Редактировать',
+    'clear_cache': 'Очистить кэш',
   };
 
   String get(String key) {

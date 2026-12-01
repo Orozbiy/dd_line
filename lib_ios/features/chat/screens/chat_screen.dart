@@ -252,7 +252,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _markRead();
 }, onError: (e) {
   // JWT token же Realtime катасы — тиркемени жаппайбыз, логго жазабыз
-  debugPrint('⚠️ messagesStream ката: \$e');
+  debugPrint('⚠️ messagesStream ката: $e');
 });
   }
 
@@ -412,7 +412,7 @@ Future<void> _markRead() async {
       final chatRows = await supabase
           .from('chats')
           .select('id')
-          .or('buyer_id.eq.\$myId,seller_id.eq.\$myId');
+          .or('buyer_id.eq.$myId,seller_id.eq.$myId');
       final chatIds = (chatRows as List)
           .map((r) => r['id'] as String)
           .toList();

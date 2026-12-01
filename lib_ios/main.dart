@@ -61,8 +61,8 @@ Future<void> main() async {
     try {
       await SupabaseInit.init();
       debugPrint('✅ Supabase OK');
-    } catch (e) {
-      debugPrint('❌ Supabase ката: \$e\n\$st');
+    } catch (e, st) {
+      debugPrint('❌ Supabase ката: $e\n$st');
       _showErrorApp('Supabase init failed:\n${e}');
       return;
     }
@@ -72,8 +72,8 @@ Future<void> main() async {
     try {
       await _initFirebase();
       debugPrint('✅ Firebase OK');
-    } catch (e) {
-      debugPrint('❌ Firebase ката: \$e\n\$st');
+    } catch (e, st) {
+      debugPrint('❌ Firebase ката: $e\n$st');
       _showErrorApp('Firebase init failed:\n${e}');
       return;
     }
@@ -108,8 +108,8 @@ Future<void> main() async {
         ChatBackgroundProvider.instance.load(),
       ]);
       debugPrint('✅ Баары даяр');
-    } catch (e) {
-      debugPrint('❌ Startup ката: \$e\n\$st');
+    } catch (e, st) {
+      debugPrint('❌ Startup ката: $e\n$st');
       // Бул каталар критикалык эмес — колдонмо ачылсын
     }
 

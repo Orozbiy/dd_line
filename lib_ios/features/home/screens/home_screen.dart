@@ -6,6 +6,7 @@ import '../../../config/theme/app_text_styles.dart';
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../../../core/utils/favorites_manager.dart';
+import '../../../core/utils/color_names.dart';
 import '../../../data/models/product_model.dart';
 import '../../admin/screens/admin_login_screen.dart';
 import '../../chat/screens/chat_list_screen.dart';
@@ -231,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen>
       },
       onError: (e) {
         // JWT token же Realtime катасы — тиркемени жаппайбыз, логго жазабыз
-        debugPrint('⚠️ buyerChatsStream ката: \$e');
+        debugPrint('⚠️ buyerChatsStream ката: $e');
       },
     );
   }
@@ -636,12 +637,12 @@ class _HomeScreenState extends State<HomeScreen>
       }).toList();
     }
 
-    // Түс фильтри — товардын colors тизмесинде дал келсе
+    // Түс фильтри — түс эки тилде тең бирдей ачкыч менен салыштырылат
     if (_filter.selectedColors.isNotEmpty) {
       result = result.where((p) {
         if (p.colors.isEmpty) return false;
-        return _filter.selectedColors.any((c) => p.colors.any(
-            (pc) => pc.trim().toLowerCase() == c.trim().toLowerCase()));
+        final keys = p.colors.map(ColorNames.keyOf).toSet();
+        return _filter.selectedColors.any(keys.contains);
       }).toList();
     }
 
@@ -697,15 +698,16 @@ class _HomeScreenState extends State<HomeScreen>
     return list;
   }
 
-  /// Товарлардан уникалуу түстөр алат
+  /// Товарлардан уникалуу түстөр (эки тилде тең бирдей ачкыч менен)
   List<String> get _availableColors {
-    final all = <String>{};
+    final keys = <String>{};
     for (final p in allProducts) {
       for (final c in p.colors) {
-        if (c.trim().isNotEmpty) all.add(c.trim());
+        if (c.trim().isEmpty) continue;
+        keys.add(ColorNames.keyOf(c));
       }
     }
-    return all.toList()..sort();
+    return keys.toList()..sort();
   }
 
   void _openFilter() {
