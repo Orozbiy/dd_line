@@ -31,7 +31,11 @@ workflows:
           xcode-project use-profiles
       - name: Build ipa
         script: |
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number 6830260768 || echo 0)
+          NEXT_BUILD=$((LATEST_BUILD + 1))
+          echo "Build number: $NEXT_BUILD"
           flutter build ipa --release \
+            --build-number=$NEXT_BUILD \
             --target lib_ios/main.dart \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
@@ -41,4 +45,5 @@ workflows:
       app_store_connect:
         auth: integration
         submit_to_testflight: true
-        submit_to_app_store: false
+        submit_to_app_store: true
+        release_type: MANUAL
