@@ -31,11 +31,10 @@ workflows:
           xcode-project use-profiles
       - name: Build ipa
         script: |
-          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number 6830260768 || echo 0)
-          NEXT_BUILD=$((LATEST_BUILD + 1))
-          echo "Build number: $NEXT_BUILD"
+          # Codemagic BUILD_NUMBER ар build сайын өсөт (App Store Connect'теги акыркыдан чоң болот)
+          echo "Build number: $BUILD_NUMBER"
           flutter build ipa --release \
-            --build-number=$NEXT_BUILD \
+            --build-number=$BUILD_NUMBER \
             --target lib_ios/main.dart \
             --export-options-plist=/Users/builder/export_options.plist
     artifacts:
