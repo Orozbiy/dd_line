@@ -19,7 +19,7 @@ class AppLocalizations {
     'terms': 'Эрежелер',
     'home': 'Башкы',
     'cart': 'Себет',
-    'favorites': 'Тандамалар',
+    'favorites': 'р',
     'chat': 'Чат',
     'shop': 'Дүкөн',
     'search': 'Издөө',
