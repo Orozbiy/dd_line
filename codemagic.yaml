@@ -33,7 +33,7 @@ workflows:
         script: |
           # Codemagic BUILD_NUMBER ар build сайын өсөт (App Store Connect'теги акыркыдан чоң болот)
           # Кеминде 113 болушу керек; андан кийин Codemagic эсептегичи менен өсө берет
-          BN=$(( BUILD_NUMBER > 112 ? BUILD_NUMBER : 113 ))
+          BN=$(( BUILD_NUMBER > 112 ? BUILD_NUMBER : 114 ))
           echo "Build number: $BN"
           flutter build ipa --release \
             --build-number=$BN \
