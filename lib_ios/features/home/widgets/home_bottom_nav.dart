@@ -633,23 +633,28 @@ class _NavButton extends StatelessWidget {
               curve: Curves.easeOutCubic,
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     icon,
                     const SizedBox(height: 3),
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight:
-                            isActive ? FontWeight.w800 : FontWeight.w600,
-                        color: color,
+                    // Жазуу эч качан кесилбейт ("Тандамалар" толук көрүнөт):
+                    // батпаса бир аз кичирейет
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              isActive ? FontWeight.w800 : FontWeight.w600,
+                          color: color,
+                        ),
                       ),
                     ),
                   ],
