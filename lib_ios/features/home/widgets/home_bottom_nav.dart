@@ -1,21 +1,24 @@
 // ignore_for_file: unnecessary_import
 
+import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../widgets/fav_badge.dart';
 import 'nav_lens.dart';
 
-const int tabHome      = 0;
-const int tabChat      = 1;
-const int tabMap       = 2;
+const int tabHome = 0;
+const int tabChat = 1;
+const int tabMap = 2;
 const int tabFavorites = 3;
-const int tabSettings  = 4;
-const int _tabCount    = 5;
+const int tabSettings = 4;
+const int _tabCount = 5;
 
 /// Мандарин түс (навбардагы тамчы жана активдүү белгилер)
 const Color _mandarin = Color(0xFFFF7A30);
@@ -102,6 +105,31 @@ class _HomeBottomNavState extends State<HomeBottomNav>
   );
 
   bool get _lensReady => _shader != null && _image.value != null;
+
+  // Ар бир баскычтын жазуусунун туурасы (px) — линза жазууга батышы үчүн
+  List<double> _labelW = const [];
+
+  void _measureLabels(AppLocalizations loc) {
+    const keys = ['home', 'chat', 'map_title', 'favorites', 'settings'];
+    _labelW = [
+      for (final k in keys)
+        (TextPainter(
+          text: TextSpan(
+            text: loc.get(k),
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+          ),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout())
+            .width,
+    ];
+  }
+
+  /// Линзанын кыймылы: 0 = токтоп турат, 1 = басылып/тез жылып жатат.
+  double _motionValue() {
+    final v = (_pos.velocity.abs() / 6.0).clamp(0.0, 1.0).toDouble();
+    return math.max(_pressValue(), v);
+  }
 
   @override
   void initState() {
@@ -276,11 +304,20 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     final v = _pos.velocity; // таб/сек
     final stretch = (v.abs() * 0.012).clamp(0.0, 0.25).toDouble();
     final press = _pressValue();
-    final w = (tabW - 2) + tabW * stretch + 8 * press;
+
+    // Туурасы: бардык баскычта бирдей — эң узун жазууга ылайыкталат
+    // (эң узун жазуунун туурасы + боштук), жылганда өлчөмү өзгөрбөйт.
+    final fit = _labelW.length == _tabCount
+        ? _labelW.reduce(math.max) + 26
+        : 0.0;
+    final base = math.max(tabW - 2, fit);
+
+    final w = math.min(base + tabW * stretch + 8 * press, size.width);
     final h = 54.0 + 4 * press;
-    final cx = (_pos.value + 0.5) * tabW;
+    // Капсула катардын чегинен чыкпайт
+    final cx = ((_pos.value + 0.5) * tabW).clamp(w / 2, size.width - w / 2);
     return Rect.fromCenter(
-        center: Offset(cx, size.height / 2), width: w, height: h);
+        center: Offset(cx.toDouble(), size.height / 2), width: w, height: h);
   }
 
   double _pressValue() => Curves.easeOutCubic.transform(_press.value);
@@ -302,8 +339,8 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     }
 
     Widget item(int i, IconData on, IconData off, String key) {
-      final active = mode == _RowMode.lens ||
-          (mode == _RowMode.classic && shownTab == i);
+      final active =
+          mode == _RowMode.lens || (mode == _RowMode.classic && shownTab == i);
       return _NavButton(
         icon: Icon(active ? on : off, size: 26, color: colorFor(active)),
         label: loc.get(key),
@@ -356,6 +393,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     final p = DDPalette.of(context);
     final shownTab = _touchedIndex ?? widget.currentTab;
     final lensOn = _lensReady;
+    _measureLabels(loc);
 
     final gap = HomeBottomNav.bottomGap(widget.bottomPadding);
 
@@ -366,16 +404,14 @@ class _HomeBottomNavState extends State<HomeBottomNav>
       curve: Curves.easeOut,
       left: HomeBottomNav.sideMargin,
       right: HomeBottomNav.sideMargin,
-      bottom: widget.isVisible
-          ? gap
-          : -(HomeBottomNav.navHeight + gap + 40),
+      bottom: widget.isVisible ? gap : -(HomeBottomNav.navHeight + gap + 40),
       child: Container(
         height: HomeBottomNav.navHeight,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(HomeBottomNav.navHeight / 2),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(p.isDark ? 0.45 : 0.16),
+              color: Colors.black.withOpacity(p.isDark ? 0.30 : 0.10),
               blurRadius: 24,
               offset: const Offset(0, 8),
               spreadRadius: -4,
@@ -388,15 +424,16 @@ class _HomeBottomNavState extends State<HomeBottomNav>
             filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
             child: Container(
               decoration: BoxDecoration(
+                // 90% тунук: толтуруу ~10% гана, артындагы мазмун көрүнөт
                 color: p.isDark
-                    ? const Color(0xFF1A1A1A).withOpacity(0.72)
-                    : Colors.white.withOpacity(0.72),
+                    ? const Color(0xFF1A1A1A).withOpacity(0.10)
+                    : Colors.white.withOpacity(0.10),
                 borderRadius:
                     BorderRadius.circular(HomeBottomNav.navHeight / 2),
                 border: Border.all(
                   color: p.isDark
-                      ? Colors.white.withOpacity(0.12)
-                      : Colors.black.withOpacity(0.07),
+                      ? Colors.white.withOpacity(0.16)
+                      : Colors.black.withOpacity(0.10),
                   width: 0.8,
                 ),
               ),
@@ -412,97 +449,98 @@ class _HomeBottomNavState extends State<HomeBottomNav>
                     _scheduleCapture();
                   }
 
-                    return Listener(
-                      behavior: HitTestBehavior.opaque,
-                      onPointerDown: (e) =>
-                          _touchDown(e.localPosition.dx, totalWidth),
-                      onPointerMove: (e) =>
-                          _touchMove(e.localPosition.dx, totalWidth),
-                      onPointerUp: (e) =>
-                          _release(e.localPosition.dx, totalWidth),
-                      onPointerCancel: (_) => _endTouch(),
-                      child: Stack(
-                        children: [
-                          if (!lensOn) ...[
-                            // ── ЗАПАС: мандарин тамчы + эски катар ──
-                            AnimatedBuilder(
-                              animation: _pos,
-                              builder: (context, _) {
-                                final v = _pos.velocity;
-                                final stretch = (v.abs() * 0.012)
-                                    .clamp(0.0, 0.25)
-                                    .toDouble();
-                                final w = tabW * (0.80 + stretch);
-                                final h = HomeBottomNav.navHeight - 14 - (stretch * 6);
-                                final cx = (_pos.value + 0.5) * tabW;
-                                return Positioned(
-                                  left: cx - w / 2,
-                                  top: (HomeBottomNav.navHeight - h) / 2,
-                                  width: w,
-                                  height: h,
-                                  child: _DropletPill(
-                                      isDark: p.isDark,
-                                      pressed: _touchedIndex != null),
-                                );
-                              },
-                            ),
-                            Positioned.fill(
-                              child: _buildRow(_RowMode.classic, p, loc,
-                                  shownTab, p.isDark),
-                            ),
-                          ] else ...[
-                            // ── 1) Тирүү катар: линзанын ордун кесип салабыз ──
-                            Positioned.fill(
-                              child: ClipPath(
-                                clipper: ExcludeCapsuleClipper(
-                                  capsuleOf: _capsule,
-                                  reclip: Listenable.merge([_pos, _press]),
-                                ),
-                                child: _buildRow(_RowMode.base, p, loc,
-                                    shownTab, p.isDark),
+                  return Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) =>
+                        _touchDown(e.localPosition.dx, totalWidth),
+                    onPointerMove: (e) =>
+                        _touchMove(e.localPosition.dx, totalWidth),
+                    onPointerUp: (e) =>
+                        _release(e.localPosition.dx, totalWidth),
+                    onPointerCancel: (_) => _endTouch(),
+                    child: Stack(
+                      children: [
+                        if (!lensOn) ...[
+                          // ── ЗАПАС: мандарин тамчы + эски катар ──
+                          AnimatedBuilder(
+                            animation: _pos,
+                            builder: (context, _) {
+                              final v = _pos.velocity;
+                              final stretch =
+                                  (v.abs() * 0.012).clamp(0.0, 0.25).toDouble();
+                              final w = tabW * (0.80 + stretch);
+                              final h =
+                                  HomeBottomNav.navHeight - 14 - (stretch * 6);
+                              final cx = (_pos.value + 0.5) * tabW;
+                              return Positioned(
+                                left: cx - w / 2,
+                                top: (HomeBottomNav.navHeight - h) / 2,
+                                width: w,
+                                height: h,
+                                child: _DropletPill(
+                                    isDark: p.isDark,
+                                    pressed: _touchedIndex != null),
+                              );
+                            },
+                          ),
+                          Positioned.fill(
+                            child: _buildRow(
+                                _RowMode.classic, p, loc, shownTab, p.isDark),
+                          ),
+                        ] else ...[
+                          // ── 1) Тирүү катар: линзанын ордун кесип салабыз ──
+                          Positioned.fill(
+                            child: ClipPath(
+                              clipper: ExcludeCapsuleClipper(
+                                capsuleOf: _capsule,
+                                reclip: Listenable.merge([_pos, _press]),
                               ),
+                              child: _buildRow(
+                                  _RowMode.base, p, loc, shownTab, p.isDark),
                             ),
-                            // ── 2) Линза: шейдер капсуланын ичин тартат ──
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    size: panelSize,
-                                    painter: NavLensPainter(
-                                      shader: _shader!,
-                                      image: _image,
-                                      capsuleOf: _capsule,
-                                      pressOf: _pressValue,
-                                      style: NavLensStyle.of(p.isDark),
-                                      repaint: Listenable.merge(
-                                          [_pos, _press, _image]),
-                                    ),
+                          ),
+                          // ── 2) Линза: шейдер капсуланын ичин тартат ──
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  size: panelSize,
+                                  painter: NavLensPainter(
+                                    shader: _shader!,
+                                    image: _image,
+                                    capsuleOf: _capsule,
+                                    pressOf: _pressValue,
+                                    motionOf: _motionValue,
+                                    style: NavLensStyle.of(p.isDark),
+                                    repaint: Listenable.merge(
+                                        [_pos, _press, _image]),
                                   ),
                                 ),
                               ),
                             ),
-                          ],
-                          // ── 3) Текстуранын булагы: экрандан сырткары жайгашат,
-                          //       RepaintBoundary.toImage() ушуну сүрөткө алат ──
-                          if (_shader != null)
-                            Positioned(
-                              left: 0,
-                              top: -(HomeBottomNav.navHeight + 40),
-                              width: totalWidth,
-                              height: HomeBottomNav.navHeight,
-                              child: IgnorePointer(
-                                child: ExcludeSemantics(
-                                  child: RepaintBoundary(
-                                    key: _srcKey,
-                                    child: _buildRow(_RowMode.lens, p, loc,
-                                        shownTab, p.isDark),
-                                  ),
-                                ),
-                              ),
-                            ),
+                          ),
                         ],
-                      ),
-                    );
+                        // ── 3) Текстуранын булагы: экрандан сырткары жайгашат,
+                        //       RepaintBoundary.toImage() ушуну сүрөткө алат ──
+                        if (_shader != null)
+                          Positioned(
+                            left: 0,
+                            top: -(HomeBottomNav.navHeight + 40),
+                            width: totalWidth,
+                            height: HomeBottomNav.navHeight,
+                            child: IgnorePointer(
+                              child: ExcludeSemantics(
+                                child: RepaintBoundary(
+                                  key: _srcKey,
+                                  child: _buildRow(_RowMode.lens, p, loc,
+                                      shownTab, p.isDark),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
                 },
               ),
             ),
@@ -563,8 +601,7 @@ class _NavButton extends StatelessWidget {
     required this.label,
     required this.isActive,
     required this.color,
-    this.isTouched = false,
-  });
+  }) : isTouched = false;
 
   @override
   Widget build(BuildContext context) {
@@ -648,9 +685,8 @@ class _ChatBadgeIcon extends StatelessWidget {
                 color: DD.accent,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: palette.isDark
-                      ? const Color(0xFF15120F)
-                      : Colors.white,
+                  color:
+                      palette.isDark ? const Color(0xFF15120F) : Colors.white,
                   width: 1.5,
                 ),
               ),

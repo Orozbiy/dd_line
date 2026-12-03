@@ -101,9 +101,9 @@ class NavLensStyle {
 
   /// Түнкү режим: караңгы айнек, мандарин боёк.
   static const NavLensStyle dark = NavLensStyle(
-    magnification: 1.08,
-    magnificationPressed: 1.18,
-    bevel: 10,
+    magnification: 1.0,
+    magnificationPressed: 1.05,
+    bevel: 9,
     refraction: 3.5,
     chroma: 0.5,
     blur: 0.8,
@@ -118,9 +118,9 @@ class NavLensStyle {
 
   /// Күндүзгү режим: ак айнек, жеңил көлөкө.
   static const NavLensStyle light = NavLensStyle(
-    magnification: 1.08,
-    magnificationPressed: 1.18,
-    bevel: 10,
+    magnification: 1.0,
+    magnificationPressed: 1.05,
+    bevel: 9,
     refraction: 3.5,
     chroma: 0.5,
     blur: 0.8,
@@ -148,6 +148,7 @@ class NavLensPainter extends CustomPainter {
     required this.image,
     required this.capsuleOf,
     required this.pressOf,
+    required this.motionOf,
     required this.style,
     required Listenable repaint,
   }) : super(repaint: repaint);
@@ -156,6 +157,9 @@ class NavLensPainter extends CustomPainter {
   final ValueListenable<ui.Image?> image;
   final Rect Function(Size size) capsuleOf;
   final double Function() pressOf;
+
+  /// 0 = линза токтоп турат (жазуу түз), 1 = жылып/басылып жатат.
+  final double Function() motionOf;
   final NavLensStyle style;
 
   @override
@@ -165,6 +169,9 @@ class NavLensPainter extends CustomPainter {
 
     final r = capsuleOf(size);
     final press = pressOf();
+    final motion = motionOf();
+    // Токтоп турганда сынуу дээрлик жок — жазуулар түз; жылганда гана сынат
+    final refraction = style.refraction * (0.12 + 0.88 * motion);
     final mag =
         ui.lerpDouble(style.magnification, style.magnificationPressed, press)!;
 
@@ -186,7 +193,7 @@ class NavLensPainter extends CustomPainter {
       ..setFloat(5, r.height / 2)
       ..setFloat(6, mag) // uA: чоңойтуу, чет, сынуу, chroma
       ..setFloat(7, style.bevel)
-      ..setFloat(8, style.refraction)
+      ..setFloat(8, refraction)
       ..setFloat(9, style.chroma)
       ..setFloat(10, style.blur) // uB: блюр, rim жукалыгы, rim күчү, парда
       ..setFloat(11, style.rimWidth)
