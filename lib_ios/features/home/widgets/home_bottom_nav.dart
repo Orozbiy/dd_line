@@ -436,14 +436,15 @@ class _HomeBottomNavState extends State<HomeBottomNav>
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(HomeBottomNav.navHeight / 2),
-          // Булдурук (blur) жок: бар таза тунук, артындагы мазмун даана көрүнөт
-          child: Container(
+          // Арткы фон матовый (frosted): күчтүү blur + тыгыз толтуруу
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 32, sigmaY: 32),
             child: Container(
               decoration: BoxDecoration(
-                // 90% тунук: толтуруу ~10% гана, артындагы мазмун көрүнөт
+                // Матовый: түнкүсүн карамтыл, күндүзү ак
                 color: p.isDark
-                    ? const Color(0xFF1A1A1A).withOpacity(0.10)
-                    : Colors.white.withOpacity(0.10),
+                    ? Colors.black.withOpacity(0.42)
+                    : Colors.white.withOpacity(0.55),
                 borderRadius:
                     BorderRadius.circular(HomeBottomNav.navHeight / 2),
                 border: Border.all(
