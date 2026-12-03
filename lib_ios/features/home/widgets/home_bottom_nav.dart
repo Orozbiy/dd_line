@@ -310,7 +310,21 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     final fit = _labelW.length == _tabCount
         ? _labelW.reduce(math.max) + 26
         : 0.0;
-    final base = math.max(tabW - 2, fit);
+    var base = math.max(tabW - 2, fit);
+
+    // Четки баскычтарда (Башкы, Жөндөөлөр) линза бир аз кыскараак — сулуураак.
+    // Жазуу дагы батып турат (өз жазуусунун туурасы + боштук).
+    if (_labelW.length == _tabCount) {
+      final pos = _pos.value.clamp(0.0, _tabCount - 1.0).toDouble();
+      final i0 = pos.floor();
+      final i1 = math.min(i0 + 1, _tabCount - 1);
+      double widthAt(int i) {
+        final edge = i == 0 || i == _tabCount - 1;
+        return edge ? math.max(base - 12, _labelW[i] + 22) : base;
+      }
+
+      base = ui.lerpDouble(widthAt(i0), widthAt(i1), pos - i0)!;
+    }
 
     final w = math.min(base + tabW * stretch + 8 * press, size.width);
     final h = 54.0 + 4 * press;
@@ -326,15 +340,17 @@ class _HomeBottomNavState extends State<HomeBottomNav>
   Widget _buildRow(_RowMode mode, DDPalette p, AppLocalizations loc,
       int shownTab, bool dark) {
     final lensColor = NavLensStyle.contentColor(dark);
+    // Активдүү эмес баскычтар: күндүз кара, түнкүсүн ак
+    final inactive = dark ? Colors.white : const Color(0xFF111111);
 
     Color colorFor(bool active) {
       switch (mode) {
         case _RowMode.base:
-          return p.subText;
+          return inactive;
         case _RowMode.lens:
           return lensColor;
         case _RowMode.classic:
-          return active ? _mandarin : p.subText;
+          return active ? _mandarin : inactive;
       }
     }
 
@@ -420,8 +436,8 @@ class _HomeBottomNavState extends State<HomeBottomNav>
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(HomeBottomNav.navHeight / 2),
-          child: BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          // Булдурук (blur) жок: бар таза тунук, артындагы мазмун даана көрүнөт
+          child: Container(
             child: Container(
               decoration: BoxDecoration(
                 // 90% тунук: толтуруу ~10% гана, артындагы мазмун көрүнөт
