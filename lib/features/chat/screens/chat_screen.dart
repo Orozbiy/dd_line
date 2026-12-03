@@ -770,7 +770,7 @@ Future<void> _sendVoiceMessage(String path, int durationSeconds) async {
       url = await YandexStorageService.instance.uploadAudio(
         bytes,
         folder: 'chat_audio',
-        filename: 'audio_\${DateTime.now().millisecondsSinceEpoch}.m4a',
+        filename: 'audio_${DateTime.now().millisecondsSinceEpoch}.m4a',
         contentType: 'audio/m4a',
       );
     } catch (e) {

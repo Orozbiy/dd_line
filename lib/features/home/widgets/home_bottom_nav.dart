@@ -1,12 +1,15 @@
 // ignore_for_file: unnecessary_import
 
-import 'dart:ui';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import '../../../config/theme/dd_design.dart';
 import '../../../core/app_localizations.dart';
 import '../widgets/fav_badge.dart';
+import 'nav_lens.dart';
 
 const int tabHome      = 0;
 const int tabChat      = 1;
@@ -15,16 +18,18 @@ const int tabFavorites = 3;
 const int tabSettings  = 4;
 const int _tabCount    = 5;
 
-/// Төмөнкү 5 баскыч — Figma стили: сүзүп жүрүүчү айнек панель.
+/// Катардын 3 көрүнүшү:
+///  base    — линзанын сыртындагы жөнөкөй (бардыгы өчүк) катар
+///  lens    — линзанын ичине кирүүчү (бардыгы активдүү түстө) катар → текстура
+///  classic — эски стиль (шейдер жүктөлбөсө кайтуучу запас вариант)
+enum _RowMode { base, lens, classic }
+
+/// Төмөнкү 5 баскыч — суюк айнек линза (Telegram iOS стили).
 ///
-/// ✦ Бардык 5 баскыч бирдей кендикте, бирдей аралыкта.
-/// ✦ Жөнөкөй басуу — дароо тандалат.
-/// ✦ 0.3 секунд кармап туруп, манжаны ошол эле тилкедеги башка
-///   баскычтарга жылдырсаң — манжа үстүндө турган баскыч
-///   дароо активдүү болуп тандала берет (Telegram/iOS-стилиндей
-///   "кармап-сүрүп тандоо").
-/// ✦ Активдүү баскыч кызгылт сары градиент пилюля.
-/// ✦ Жарык/караңгы режимде өзүнчө көрүнөт (DDPalette).
+/// ✦ Активдүү баскычтын үстүндө айнек капсула жүрөт: ичиндеги иконка/текст
+///   чоңоюп, четинде сынып көрүнөт (shaders/lens.frag).
+/// ✦ Басып кармаганда линза чоңоет; манжаны сүрсөң — артынан жылат.
+/// ✦ Шейдер колдоого алынбаса — мурдагы мандарин тамчы көрүнөт.
 class HomeBottomNav extends StatefulWidget {
   final int currentTab;
   final bool isVisible;
@@ -50,20 +55,58 @@ class HomeBottomNav extends StatefulWidget {
 }
 
 class _HomeBottomNavState extends State<HomeBottomNav>
-    with SingleTickerProviderStateMixin {
-  // ── Учурда манжа/басуу астында турган индекс (визуалдык гана) ──
+    with TickerProviderStateMixin {
   int? _touchedIndex;
 
-  // ── Тамчынын позициясы (таб бирдигинде, 0..4) — пружина башкарат ──
+  // ── Линзанын позициясы (таб бирдигинде, 0..4) — пружина башкарат ──
   late final AnimationController _pos;
+  // ── Басуу анимациясы: 0 = бош, 1 = манжа басып турат ──
+  late final AnimationController _press;
   double _downDx = 0;
   bool _dragging = false;
+
+  // ── Шейдер жана текстура ──
+  ui.FragmentShader? _shader;
+  final ValueNotifier<ui.Image?> _image = ValueNotifier<ui.Image?>(null);
+  final GlobalKey _srcKey = GlobalKey();
+  bool _capturing = false;
+  bool _captureAgain = false;
+  double _lastWidth = 0;
+  bool? _lastDark;
+  Locale? _lastLocale;
 
   static const SpringDescription _spring = SpringDescription(
     mass: 1,
     stiffness: 1000,
     damping: 64, // ≥ 2·√k — тербөөсүз, жылмакай токтойт
   );
+
+  bool get _lensReady => _shader != null && _image.value != null;
+
+  // Ар бир баскычтын жазуусунун туурасы (px) — линза жазууга батышы үчүн
+  List<double> _labelW = const [];
+
+  void _measureLabels(AppLocalizations loc) {
+    const keys = ['home', 'chat', 'map_title', 'favorites', 'settings'];
+    _labelW = [
+      for (final k in keys)
+        (TextPainter(
+          text: TextSpan(
+            text: loc.get(k),
+            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
+          ),
+          maxLines: 1,
+          textDirection: TextDirection.ltr,
+        )..layout())
+            .width,
+    ];
+  }
+
+  /// Линзанын кыймылы: 0 = токтоп турат, 1 = басылып/тез жылып жатат.
+  double _motionValue() {
+    final v = (_pos.velocity.abs() / 6.0).clamp(0.0, 1.0).toDouble();
+    return math.max(_pressValue(), v);
+  }
 
   @override
   void initState() {
@@ -72,6 +115,37 @@ class _HomeBottomNavState extends State<HomeBottomNav>
       vsync: this,
       value: widget.currentTab.toDouble(),
     );
+    _press = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      reverseDuration: const Duration(milliseconds: 260),
+    );
+    _image.addListener(_onImageChanged);
+    _loadShader();
+  }
+
+  Future<void> _loadShader() async {
+    final program = await NavLensShader.load();
+    if (!mounted || program == null) return;
+    setState(() => _shader = program.fragmentShader());
+    _scheduleCapture();
+  }
+
+  void _onImageChanged() {
+    // Биринчи текстура келгенде классикадан линзага өтөбүз
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final dark = DDPalette.of(context).isDark;
+    final locale = Localizations.maybeLocaleOf(context);
+    if (_lastDark != dark || _lastLocale != locale) {
+      _lastDark = dark;
+      _lastLocale = locale;
+      _scheduleCapture();
+    }
   }
 
   @override
@@ -80,12 +154,59 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     if (old.currentTab != widget.currentTab && _touchedIndex == null) {
       _springTo(widget.currentTab.toDouble());
     }
+    if (old.totalUnreadChat != widget.totalUnreadChat ||
+        old.favCount != widget.favCount) {
+      _scheduleCapture();
+    }
   }
 
   @override
   void dispose() {
+    _image.removeListener(_onImageChanged);
+    _image.value?.dispose();
+    _image.dispose();
+    _shader?.dispose();
     _pos.dispose();
+    _press.dispose();
     super.dispose();
+  }
+
+  // ── Текстураны (иконка+тексттердин сүрөтү) кайра тартуу ──
+  // Тек тиркеме/тема/тил/сан өзгөргөндө гана чакырылат — жылганда эмес.
+  void _scheduleCapture() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  Future<void> _capture() async {
+    if (!mounted || _shader == null) return;
+    if (_capturing) {
+      _captureAgain = true;
+      return;
+    }
+    final ro = _srcKey.currentContext?.findRenderObject();
+    if (ro is! RenderRepaintBoundary) return;
+    _capturing = true;
+    try {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+      final img = await ro.toImage(pixelRatio: dpr.toDouble());
+      if (!mounted) {
+        img.dispose();
+        return;
+      }
+      final old = _image.value;
+      _image.value = img;
+      old?.dispose();
+    } catch (e) {
+      debugPrint('⚠️ nav lens capture: $e');
+    } finally {
+      _capturing = false;
+      if (_captureAgain) {
+        _captureAgain = false;
+        _scheduleCapture();
+      }
+    }
   }
 
   void _springTo(double target) {
@@ -112,10 +233,10 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     _dragging = false;
     final idx = _indexAtDx(dx, totalWidth);
     _setTouched(idx);
-    _springTo(idx.toDouble()); // басканда тамчы ошол баскычка жылат
+    _springTo(idx.toDouble());
+    _press.forward();
   }
 
-  // Манжа сүрүлүп жатканда тамчы манжанын артынан түз (секирбей) жүрөт
   void _touchMove(double dx, double totalWidth) {
     if (!_dragging) {
       if ((dx - _downDx).abs() < 8) return;
@@ -127,7 +248,6 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     _setTouched(_indexAtDx(dx, totalWidth));
   }
 
-  // Манжа көтөрүлгөндө гана экран алмашат, тамчы ошол баскычка отурат
   void _release(double dx, double totalWidth) {
     final idx = _dragging
         ? _indexAtDx(dx, totalWidth)
@@ -136,6 +256,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     setState(() => _touchedIndex = null);
     _pos.stop();
     _springTo(idx.toDouble());
+    _press.reverse();
     if (widget.currentTab != idx) widget.onTabSelected(idx);
   }
 
@@ -146,6 +267,115 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     }
     _pos.stop();
     _springTo(widget.currentTab.toDouble());
+    _press.reverse();
+  }
+
+  // ── Линзанын тик бурчтугу: позиция + жылуу ылдамдыгына жараша создуу + басуу ──
+  Rect _capsule(Size size) {
+    final tabW = size.width / _tabCount;
+    final v = _pos.velocity; // таб/сек
+    final stretch = (v.abs() * 0.012).clamp(0.0, 0.25).toDouble();
+    final press = _pressValue();
+
+    // Туурасы: бардык баскычта бирдей — эң узун жазууга ылайыкталат
+    // (эң узун жазуунун туурасы + боштук), жылганда өлчөмү өзгөрбөйт.
+    final fit = _labelW.length == _tabCount
+        ? _labelW.reduce(math.max) + 26
+        : 0.0;
+    var base = math.max(tabW + 2, fit);
+
+    // Четки баскычтарда (Башкы, Жөндөөлөр) линза бир аз кыскараак.
+    if (_labelW.length == _tabCount) {
+      final pos = _pos.value.clamp(0.0, _tabCount - 1.0).toDouble();
+      final i0 = pos.floor();
+      final i1 = math.min(i0 + 1, _tabCount - 1);
+      double widthAt(int i) {
+        final edge = i == 0 || i == _tabCount - 1;
+        return edge ? math.max(base - 12, _labelW[i] + 22) : base;
+      }
+
+      base = ui.lerpDouble(widthAt(i0), widthAt(i1), pos - i0)!;
+    }
+
+    final w = math.min(base + tabW * stretch + 8 * press, size.width);
+    final h = 58.0 + 4 * press;
+    // Капсула катардын чегинен чыкпайт
+    final cx = ((_pos.value + 0.5) * tabW).clamp(w / 2, size.width - w / 2);
+    return Rect.fromCenter(
+        center: Offset(cx.toDouble(), size.height / 2), width: w, height: h);
+  }
+
+  double _pressValue() => Curves.easeOutCubic.transform(_press.value);
+
+  // ── Катарды куруу ──
+  Widget _buildRow(_RowMode mode, DDPalette p, AppLocalizations loc,
+      int shownTab, bool dark) {
+    final lensColor = NavLensStyle.contentColor(dark);
+
+    Color colorFor(bool active) {
+      switch (mode) {
+        case _RowMode.base:
+          return p.subText;
+        case _RowMode.lens:
+          return lensColor;
+        case _RowMode.classic:
+          return active ? Colors.white : p.subText;
+      }
+    }
+
+    Widget item(int i, IconData on, IconData off, String key) {
+      final active = mode == _RowMode.lens ||
+          (mode == _RowMode.classic && shownTab == i);
+      return _NavButton(
+        icon: Icon(active ? on : off, size: 23, color: colorFor(active)),
+        label: loc.get(key),
+        isActive: active,
+        color: colorFor(active),
+        isTouched: mode == _RowMode.classic && _touchedIndex == i,
+      );
+    }
+
+    final chatActive = mode == _RowMode.lens ||
+        (mode == _RowMode.classic && shownTab == tabChat);
+    final favActive = mode == _RowMode.lens ||
+        (mode == _RowMode.classic && shownTab == tabFavorites);
+    // Бейдждин түсү: классикада гана активдүү (ак) вариант колдонулат
+    final badgeActive = mode == _RowMode.classic;
+
+    return Row(
+      children: [
+        item(tabHome, Icons.home_rounded, Icons.home_outlined, 'home'),
+        _NavButton(
+          icon: _ChatBadgeIcon(
+            unreadCount: widget.totalUnreadChat,
+            filled: chatActive,
+            badgeActive: badgeActive && shownTab == tabChat,
+            iconColor: colorFor(chatActive),
+            palette: p,
+          ),
+          label: loc.get('chat'),
+          isActive: chatActive,
+          color: colorFor(chatActive),
+          isTouched: mode == _RowMode.classic && _touchedIndex == tabChat,
+        ),
+        item(tabMap, Icons.storefront_rounded, Icons.storefront_outlined,
+            'map_title'),
+        _NavButton(
+          icon: FavBadge(
+            count: widget.favCount,
+            active: badgeActive && shownTab == tabFavorites,
+            filled: favActive,
+            iconColor: colorFor(favActive),
+          ),
+          label: loc.get('favorites'),
+          isActive: favActive,
+          color: colorFor(favActive),
+          isTouched: mode == _RowMode.classic && _touchedIndex == tabFavorites,
+        ),
+        item(tabSettings, Icons.settings_rounded, Icons.settings_outlined,
+            'settings'),
+      ],
+    );
   }
 
   @override
@@ -153,6 +383,8 @@ class _HomeBottomNavState extends State<HomeBottomNav>
     final loc = AppLocalizations.of(context);
     final p = DDPalette.of(context);
     final shownTab = _touchedIndex ?? widget.currentTab;
+    final lensOn = _lensReady;
+    _measureLabels(loc);
 
     return AnimatedPositioned(
       duration: widget.isVisible
@@ -169,7 +401,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
         child: ClipRRect(
           borderRadius: BorderRadius.circular(28),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
             child: Container(
               decoration: BoxDecoration(
                 color: p.isDark
@@ -198,8 +430,15 @@ class _HomeBottomNavState extends State<HomeBottomNav>
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     final totalWidth = constraints.maxWidth;
-
                     final tabW = totalWidth / _tabCount;
+                    final panelSize =
+                        Size(totalWidth, HomeBottomNav.navHeight);
+
+                    // Туурасы өзгөрсө (экран буруу) — текстураны жаңылайбыз
+                    if ((totalWidth - _lastWidth).abs() > 0.5) {
+                      _lastWidth = totalWidth;
+                      _scheduleCapture();
+                    }
 
                     return Listener(
                       behavior: HitTestBehavior.opaque,
@@ -212,99 +451,83 @@ class _HomeBottomNavState extends State<HomeBottomNav>
                       onPointerCancel: (_) => _endTouch(),
                       child: Stack(
                         children: [
-                          // ── Мандарин тамчы: манжанын артынан жылмакай жылат ──
-                          AnimatedBuilder(
-                            animation: _pos,
-                            builder: (context, _) {
-                              final v = _pos.velocity; // таб/сек
-                              final stretch = (v.abs() * 0.012)
-                                  .clamp(0.0, 0.25)
-                                  .toDouble();
-                              final w = (tabW - 8) + tabW * stretch;
-                              final h = 50.0;
-                              final cx = (_pos.value + 0.5) * tabW;
-                              return Positioned(
-                                left: cx - w / 2,
-                                top: (HomeBottomNav.navHeight - h) / 2,
-                                width: w,
-                                height: h,
-                                child: _DropletPill(
-                                    pressed: _touchedIndex != null),
-                              );
-                            },
-                          ),
-                          Positioned.fill(
-                      child: Row(
-                        children: [
-                          _NavButton(
-                            icon: Icon(
-                              shownTab == tabHome
-                                  ? Icons.home_rounded
-                                  : Icons.home_outlined,
-                              size: 23,
-                              color: shownTab == tabHome
-                                  ? Colors.white
-                                  : p.subText,
+                          if (!lensOn) ...[
+                            // ── ЗАПАС: мандарин тамчы + эски катар ──
+                            AnimatedBuilder(
+                              animation: _pos,
+                              builder: (context, _) {
+                                final v = _pos.velocity;
+                                final stretch = (v.abs() * 0.012)
+                                    .clamp(0.0, 0.25)
+                                    .toDouble();
+                                final w = (tabW - 8) + tabW * stretch;
+                                const h = 50.0;
+                                final cx = (_pos.value + 0.5) * tabW;
+                                return Positioned(
+                                  left: cx - w / 2,
+                                  top: (HomeBottomNav.navHeight - h) / 2,
+                                  width: w,
+                                  height: h,
+                                  child: _DropletPill(
+                                      pressed: _touchedIndex != null),
+                                );
+                              },
                             ),
-                            label: loc.get('home'),
-                            isActive: shownTab == tabHome,
-                            isTouched: _touchedIndex == tabHome,
-                            palette: p,
-                          ),
-                          _NavButton(
-                            icon: _ChatBadgeIcon(
-                              unreadCount: widget.totalUnreadChat,
-                              isActive: shownTab == tabChat,
-                              palette: p,
+                            Positioned.fill(
+                              child: _buildRow(_RowMode.classic, p, loc,
+                                  shownTab, p.isDark),
                             ),
-                            label: loc.get('chat'),
-                            isActive: shownTab == tabChat,
-                            isTouched: _touchedIndex == tabChat,
-                            palette: p,
-                          ),
-                          _NavButton(
-                            icon: Icon(
-                              shownTab == tabMap
-                                  ? Icons.storefront_rounded
-                                  : Icons.storefront_outlined,
-                              size: 23,
-                              color: shownTab == tabMap
-                                  ? Colors.white
-                                  : p.subText,
+                          ] else ...[
+                            // ── 1) Тирүү катар: линзанын ордун кесип салабыз ──
+                            Positioned.fill(
+                              child: ClipPath(
+                                clipper: ExcludeCapsuleClipper(
+                                  capsuleOf: _capsule,
+                                  reclip: Listenable.merge([_pos, _press]),
+                                ),
+                                child: _buildRow(_RowMode.base, p, loc,
+                                    shownTab, p.isDark),
+                              ),
                             ),
-                            label: loc.get('map_title'),
-                            isActive: shownTab == tabMap,
-                            isTouched: _touchedIndex == tabMap,
-                            palette: p,
-                          ),
-                          _NavButton(
-                            icon: FavBadge(
-                              count: widget.favCount,
-                              active: shownTab == tabFavorites,
+                            // ── 2) Линза: шейдер капсуланын ичин тартат ──
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: RepaintBoundary(
+                                  child: CustomPaint(
+                                    size: panelSize,
+                                    painter: NavLensPainter(
+                                      shader: _shader!,
+                                      image: _image,
+                                      capsuleOf: _capsule,
+                                      pressOf: _pressValue,
+                                      motionOf: _motionValue,
+                                      style: NavLensStyle.of(p.isDark),
+                                      repaint: Listenable.merge(
+                                          [_pos, _press, _image]),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                            label: loc.get('favorites'),
-                            isActive: shownTab == tabFavorites,
-                            isTouched: _touchedIndex == tabFavorites,
-                            palette: p,
-                          ),
-                          _NavButton(
-                            icon: Icon(
-                              shownTab == tabSettings
-                                  ? Icons.settings_rounded
-                                  : Icons.settings_outlined,
-                              size: 23,
-                              color: shownTab == tabSettings
-                                  ? Colors.white
-                                  : p.subText,
+                          ],
+                          // ── 3) Текстуранын булагы: экрандан сырткары жайгашат,
+                          //       RepaintBoundary.toImage() ушуну сүрөткө алат ──
+                          if (_shader != null)
+                            Positioned(
+                              left: 0,
+                              top: -(HomeBottomNav.navHeight + 40),
+                              width: totalWidth,
+                              height: HomeBottomNav.navHeight,
+                              child: IgnorePointer(
+                                child: ExcludeSemantics(
+                                  child: RepaintBoundary(
+                                    key: _srcKey,
+                                    child: _buildRow(_RowMode.lens, p, loc,
+                                        shownTab, p.isDark),
+                                  ),
+                                ),
+                              ),
                             ),
-                            label: loc.get('settings'),
-                            isActive: shownTab == tabSettings,
-                            isTouched: _touchedIndex == tabSettings,
-                            palette: p,
-                          ),
-                        ],
-                      ),
-                          ),
                         ],
                       ),
                     );
@@ -320,7 +543,7 @@ class _HomeBottomNavState extends State<HomeBottomNav>
 }
 
 // ══════════════════════════════════════════════════════
-// Мандарин тамчы (активдүү баскычтын астындагы жылып жүрүүчү пилюля)
+// Мандарин тамчы — запас вариант (шейдер жүктөлбөсө гана көрүнөт)
 // ══════════════════════════════════════════════════════
 class _DropletPill extends StatelessWidget {
   final bool pressed;
@@ -351,33 +574,27 @@ class _DropletPill extends StatelessWidget {
 }
 
 // ══════════════════════════════════════════════════════
-// БИРДИКТЕЙ БАСКЫЧ — таза көрсөтмө гана (gesture жогорудан
-// RawGestureDetector аркылуу башкарылат). Ар бири бирдей
-// Expanded flex=1 менен бирдей кендикте.
+// БИРДИКТЕЙ БАСКЫЧ — таза көрсөтмө гана (gesture жогорудагы Listener'де)
 // ══════════════════════════════════════════════════════
 class _NavButton extends StatelessWidget {
   final Widget icon;
   final String label;
   final bool isActive;
   final bool isTouched;
-  final DDPalette palette;
+  final Color color;
 
   const _NavButton({
     required this.icon,
     required this.label,
     required this.isActive,
-    required this.isTouched,
-    required this.palette,
+    required this.color,
+    this.isTouched = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final p = palette;
-
     return Expanded(
       child: IgnorePointer(
-        // ── gesture жогорку RawGestureDetector аркылуу иштейт,
-        // ошондуктан бул блок өзү тийүүгө жооп бербейт ──
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Center(
@@ -387,26 +604,28 @@ class _NavButton extends StatelessWidget {
               curve: Curves.easeOutCubic,
               child: Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 8),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     icon,
                     const SizedBox(height: 3),
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 200),
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight:
-                            isActive ? FontWeight.w800 : FontWeight.w600,
-                        color: isActive ? Colors.white : p.subText,
-                      ),
+                    // Жазуу эч качан кесилбейт ("Тандамалар" толук көрүнөт):
+                    // батпаса бир аз кичирейет
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
                       child: Text(
                         label,
                         maxLines: 1,
-                        overflow: TextOverflow.clip,
+                        softWrap: false,
                         textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight:
+                              isActive ? FontWeight.w800 : FontWeight.w600,
+                          color: color,
+                        ),
                       ),
                     ),
                   ],
@@ -425,12 +644,16 @@ class _NavButton extends StatelessWidget {
 // ══════════════════════════════════════════════════════
 class _ChatBadgeIcon extends StatelessWidget {
   final int unreadCount;
-  final bool isActive;
+  final bool filled;
+  final bool badgeActive; // классикада гана: ак бейдж
+  final Color iconColor;
   final DDPalette palette;
 
   const _ChatBadgeIcon({
     required this.unreadCount,
-    required this.isActive,
+    required this.filled,
+    required this.badgeActive,
+    required this.iconColor,
     required this.palette,
   });
 
@@ -440,11 +663,11 @@ class _ChatBadgeIcon extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Icon(
-          isActive
+          filled
               ? Icons.chat_bubble_rounded
               : Icons.chat_bubble_outline_rounded,
           size: 23,
-          color: isActive ? Colors.white : palette.subText,
+          color: iconColor,
         ),
         if (unreadCount > 0)
           Positioned(
@@ -454,7 +677,7 @@ class _ChatBadgeIcon extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
               constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
               decoration: BoxDecoration(
-                color: isActive ? Colors.white : DD.accent,
+                color: badgeActive ? Colors.white : DD.accent,
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
                   color: palette.isDark
@@ -466,7 +689,7 @@ class _ChatBadgeIcon extends StatelessWidget {
               child: Text(
                 unreadCount > 99 ? '99+' : '$unreadCount',
                 style: TextStyle(
-                  color: isActive ? DD.accent : Colors.white,
+                  color: badgeActive ? DD.accent : Colors.white,
                   fontSize: 9,
                   fontWeight: FontWeight.bold,
                   height: 1.2,

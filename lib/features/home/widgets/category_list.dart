@@ -246,6 +246,7 @@ class _CategoryListState extends State<CategoryList> {
           curve: Curves.easeInOut,
           child: cat != null && cat.subcategories.isNotEmpty
               ? _PillRow(
+                  key: ValueKey('sub_${cat.id}'),
                   items: cat.subcategories,
                   selectedId: _selectedSubId ?? '${cat.id}_1',
                   activeColor: activeCatColor,
@@ -264,6 +265,7 @@ class _CategoryListState extends State<CategoryList> {
           curve: Curves.easeInOut,
           child: sub != null && sub.hasSubItems
               ? _PillRow(
+                  key: ValueKey('subsub_${sub.id}'),
                   items: sub.subItems,
                   selectedId: _selectedSubSubId ?? '',
                   activeColor: activeCatColor,
@@ -427,9 +429,13 @@ class _PillButton extends StatelessWidget {
 }
 
 // ══════════════════════════════════════════════════════════
-// Pill тизмеси (2 жана 3-деңгээл)
+// Pill тизмеси (2 жана 3-деңгээл) — "айнек тамчы" тандоо индикатору
+//
+// Бардык чиптер жалпы жука тректин ичинде турат. Тандалган чиптин
+// астында бир гана айнек тамчы жүрөт: чипти тандаганда ал жылмакай
+// жылып, кеңдигин да өзгөртөт (навбардагы тамчы сыяктуу).
 // ══════════════════════════════════════════════════════════
-class _PillRow extends StatelessWidget {
+class _PillRow extends StatefulWidget {
   final List<SubCategoryModel> items;
   final String selectedId;
   final Color activeColor;
@@ -439,6 +445,7 @@ class _PillRow extends StatelessWidget {
   final Function(SubCategoryModel) onTap;
 
   const _PillRow({
+    super.key,
     required this.items,
     required this.selectedId,
     required this.activeColor,
@@ -449,105 +456,256 @@ class _PillRow extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final double rowHeight = isSubSub ? 40 : 44;
-    final double fontSize  = isSubSub ? 11.5 : 12.5;
-    final double iconSize  = isSubSub ? 13.0 : 14.0;
-    final EdgeInsets padding = isSubSub
-        ? const EdgeInsets.symmetric(horizontal: 11, vertical: 0)
-        : const EdgeInsets.symmetric(horizontal: 13, vertical: 0);
+  State<_PillRow> createState() => _PillRowState();
+}
 
-    // Нейтрал көгүш — ар башка категория түсү эмес, бирдей стил
-    const neutralBlue = Color(0xFF3B82F6);
-    final unselBg     = isDark
-        ? neutralBlue.withValues(alpha: 0.08)
-        : neutralBlue.withValues(alpha: 0.06);
-    final unselBorder = neutralBlue.withValues(alpha: isDark ? 0.20 : 0.15);
-    final unselText   = isDark
-        ? Colors.white.withOpacity(0.75)
-        : const Color(0xFF1E3A5F).withOpacity(0.70);
+class _PillRowState extends State<_PillRow> {
+  final ScrollController _sc = ScrollController();
+
+  // ── ТУУРАЛОО ПАРАМЕТРЛЕРИ ──
+  static const Color _blue = Color(0xFF3B82F6); // тамчынын түсү
+  static const double _gap = 4;                 // чиптердин ортосундагы аралык
+  static const double _pad = 4;                 // трек ичиндеги чет аралык
+  static const int _moveMs = 340;               // тамчынын жылуу ылдамдыгы
+
+  List<double> _lefts = const [];
+  List<double> _widths = const [];
+  int _lastIdx = 0;
+
+  @override
+  void didUpdateWidget(covariant _PillRow old) {
+    super.didUpdateWidget(old);
+    if (old.selectedId != widget.selectedId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToSelected());
+    }
+  }
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  void _scrollToSelected() {
+    if (!mounted || !_sc.hasClients) return;
+    final idx = widget.items.indexWhere((e) => e.id == widget.selectedId);
+    if (idx < 0 || idx >= _lefts.length) return;
+    final center = 12 + _pad + _lefts[idx] + _widths[idx] / 2;
+    final target = (center - _sc.position.viewportDimension / 2)
+        .clamp(0.0, _sc.position.maxScrollExtent)
+        .toDouble();
+    _sc.animateTo(target,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
+    final lang = loc.locale.languageCode;
+    final scaler = MediaQuery.textScalerOf(context);
+    final isDark = widget.isDark;
+    final isSubSub = widget.isSubSub;
+
+    final double rowHeight = isSubSub ? 40 : 44;
+    final double chipH = rowHeight - _pad * 2;
+    final double fontSize = isSubSub ? 11.5 : 12.5;
+    final double iconSize = isSubSub ? 13.0 : 14.0;
+    final double padH = isSubSub ? 11 : 13;
+
+    // ── Ар чиптин кеңдигин алдын ала өлчөйбүз (тамчы так отурушу үчүн) ──
+    double measure(String text, TextStyle st) {
+      final tp = TextPainter(
+        text: TextSpan(text: text, style: st),
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      return tp.width;
+    }
+
+    final widths = <double>[];
+    final lefts = <double>[];
+    double x = 0;
+    for (final item in widget.items) {
+      final textW = measure(item.localizedName(lang),
+          TextStyle(fontSize: fontSize, fontWeight: FontWeight.w700));
+      final iconW = measure(item.icon, TextStyle(fontSize: iconSize));
+      final arrow = (!isSubSub && item.hasSubItems) ? 3.0 + 14.0 : 0.0;
+      final w = padH * 2 + iconW + 5 + textW + arrow + 4;
+      lefts.add(x);
+      widths.add(w);
+      x += w + _gap;
+    }
+    _lefts = lefts;
+    _widths = widths;
+    final contentW = widths.isEmpty ? 0.0 : x - _gap;
+
+    final idx = widget.items.indexWhere((e) => e.id == widget.selectedId);
+    if (idx >= 0) _lastIdx = idx;
+    final di = _lastIdx.clamp(0, widths.isEmpty ? 0 : widths.length - 1);
+    final dropLeft = widths.isEmpty ? 0.0 : _pad + lefts[di];
+    final dropW = widths.isEmpty ? 0.0 : widths[di];
+
+    final trackBg = _blue.withValues(alpha: isDark ? 0.08 : 0.06);
+    final trackBorder = _blue.withValues(alpha: isDark ? 0.20 : 0.16);
+    final selText = isDark ? Colors.white : const Color(0xFF1E3A5F);
+    final unselText = isDark
+        ? Colors.white.withValues(alpha: 0.75)
+        : const Color(0xFF1E3A5F).withValues(alpha: 0.70);
 
     return SizedBox(
-      height: rowHeight + topMargin,
+      height: rowHeight + widget.topMargin,
       child: Padding(
-        padding: EdgeInsets.only(top: topMargin),
-        child: ListView.separated(
+        padding: EdgeInsets.only(top: widget.topMargin),
+        child: SingleChildScrollView(
+          controller: _sc,
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          itemCount: items.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 7),
-          itemBuilder: (context, i) {
-            final item       = items[i];
-            final isSelected = selectedId == item.id;
-
-            return GestureDetector(
-              onTap: () => onTap(item),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: padding,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? neutralBlue.withValues(alpha: isDark ? 0.30 : 0.18)
-                      : unselBg,
-                  borderRadius: BorderRadius.circular(22),
-                  border: Border.all(
-                    color: isSelected
-                        ? neutralBlue.withValues(alpha: isDark ? 0.60 : 0.45)
-                        : unselBorder,
-                    width: isSelected ? 1.5 : 1.0,
+          child: SizedBox(
+            width: contentW + _pad * 2,
+            height: rowHeight,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                // ── Трек (жалпы жука айнек фон) ──
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: trackBg,
+                      borderRadius: BorderRadius.circular(rowHeight / 2),
+                      border: Border.all(color: trackBorder, width: 1),
+                    ),
                   ),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: neutralBlue.withValues(alpha: 0.20),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
-                      : [],
                 ),
-                child: Builder(builder: (ctx) {
-                  final loc = AppLocalizations.of(ctx);
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(item.icon, style: TextStyle(fontSize: iconSize)),
-                      const SizedBox(width: 5),
-                      Text(
-                        item.localizedName(loc.locale.languageCode),
-                        style: TextStyle(
-                          fontSize: fontSize,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: isSelected
-                              ? (isDark ? Colors.white : const Color(0xFF1E3A5F))
-                              : unselText,
+
+                // ── Айнек тамчы: тандалган чиптин астына жылат ──
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: _moveMs),
+                  curve: Curves.easeOutCubic,
+                  left: dropLeft,
+                  top: _pad,
+                  width: dropW,
+                  height: chipH,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 200),
+                    opacity: idx >= 0 ? 1 : 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(chipH / 2),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            _blue.withValues(alpha: isDark ? 0.46 : 0.34),
+                            _blue.withValues(alpha: isDark ? 0.26 : 0.18),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: (isDark ? Colors.white : _blue)
+                              .withValues(alpha: isDark ? 0.30 : 0.50),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: _blue.withValues(alpha: 0.30),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                            spreadRadius: -2,
+                          ),
+                        ],
+                      ),
+                      // Үстүнкү жеңил жалтыроо (айнек эффекти)
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(chipH / 2),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: FractionallySizedBox(
+                            heightFactor: 0.5,
+                            widthFactor: 1,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.white
+                                        .withValues(alpha: isDark ? 0.14 : 0.40),
+                                    Colors.white.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                      if (!isSubSub && item.hasSubItems) ...[
-                        const SizedBox(width: 3),
-                        Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          size: 14,
-                          color: isSelected
-                              ? (isDark
-                                  ? Colors.white.withOpacity(0.8)
-                                  : const Color(0xFF1E3A5F).withOpacity(0.8))
-                              : neutralBlue.withValues(alpha: 0.50),
-                        ),
+                    ),
+                  ),
+                ),
+
+                // ── Чиптер (тамчынын үстүндө) ──
+                Positioned(
+                  left: _pad,
+                  top: _pad,
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < widget.items.length; i++) ...[
+                        if (i > 0) const SizedBox(width: _gap),
+                        _chip(widget.items[i], widths[i], chipH, i == idx,
+                            lang, fontSize, iconSize, selText, unselText),
                       ],
                     ],
-                  );
-                }),
-              ),
-            );
-          },
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
+  Widget _chip(SubCategoryModel item, double w, double h, bool selected,
+      String lang, double fontSize, double iconSize, Color selText,
+      Color unselText) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => widget.onTap(item),
+      child: SizedBox(
+        width: w,
+        height: h,
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(item.icon, style: TextStyle(fontSize: iconSize)),
+              const SizedBox(width: 5),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 200),
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? selText : unselText,
+                ),
+                child: Text(item.localizedName(lang), maxLines: 1),
+              ),
+              if (!widget.isSubSub && item.hasSubItems) ...[
+                const SizedBox(width: 3),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 14,
+                  color: selected
+                      ? selText.withValues(alpha: 0.8)
+                      : _blue.withValues(alpha: 0.50),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ══════════════════════════════════════════════════════════

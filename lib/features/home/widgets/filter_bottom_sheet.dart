@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import '../../../config/theme/app_colors.dart';
+import '../../../core/utils/color_names.dart';
 import '../../../config/theme/app_text_styles.dart';
 import '../../../core/app_localizations.dart';
 
@@ -711,7 +712,7 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                         Row(
                           children: [
                             Text(
-                              'Түс / Цвет',
+                              loc.get('colors'),
                               style: AppTextStyles.headingSmall.copyWith(color: textColor),
                             ),
                             const SizedBox(width: 8),
@@ -727,7 +728,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                           runSpacing: 10,
                           children: widget.availableColors.map((colorName) {
                             final isSelected = _selectedColors.contains(colorName);
-                            final colorValue = _colorFromName(colorName);
+                            final colorValue =
+                                ColorNames.colorOf(colorName) ?? _colorFromName(colorName);
                             final isLight = colorValue.computeLuminance() > 0.6;
                             return GestureDetector(
                               onTap: () {
@@ -777,7 +779,8 @@ class _FilterBottomSheetState extends State<FilterBottomSheet> {
                                     ),
                                     const SizedBox(width: 8),
                                     Text(
-                                      colorName,
+                                      ColorNames.label(colorName,
+                                          ru: loc.locale.languageCode == 'ru'),
                                       style: AppTextStyles.labelMedium.copyWith(
                                         color: isSelected
                                             ? (isLight ? Colors.black87 : Colors.white)

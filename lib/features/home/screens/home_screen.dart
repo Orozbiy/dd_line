@@ -12,6 +12,7 @@ import '../../../core/app_localizations.dart';
 import '../../../core/seller_session_service.dart';
 import '../../../core/supabase_client.dart';
 import '../../../core/utils/favorites_manager.dart';
+import '../../../core/utils/color_names.dart';
 import '../../../data/models/product_model.dart';
 import '../../chat/models/chat_model.dart';
 import '../../chat/screens/chat_list_screen.dart';
@@ -539,12 +540,12 @@ class _HomeScreenState extends State<HomeScreen> {
       }).toList();
     }
 
-    // Түс фильтри — товардын colors тизмесинде дал келсе
+    // Түс фильтри — түс эки тилде тең бирдей ачкыч менен салыштырылат
     if (_filter.selectedColors.isNotEmpty) {
       result = result.where((p) {
         if (p.colors.isEmpty) return false;
-        return _filter.selectedColors.any((c) =>
-            p.colors.any((pc) => pc.trim().toLowerCase() == c.trim().toLowerCase()));
+        final keys = p.colors.map(ColorNames.keyOf).toSet();
+        return _filter.selectedColors.any(keys.contains);
       }).toList();
     }
 
@@ -723,15 +724,16 @@ class _HomeScreenState extends State<HomeScreen> {
     return list;
   }
 
-  /// Товарлардан уникалуу түстөр алат
+  /// Товарлардан уникалуу түстөр (эки тилде тең бирдей ачкыч менен)
   List<String> get _availableColors {
-    final allColors = <String>{};
+    final keys = <String>{};
     for (final p in allProducts) {
       for (final c in p.colors) {
-        if (c.trim().isNotEmpty) allColors.add(c.trim());
+        if (c.trim().isEmpty) continue;
+        keys.add(ColorNames.keyOf(c));
       }
     }
-    return allColors.toList()..sort();
+    return keys.toList()..sort();
   }
 
   void _openFilter() {

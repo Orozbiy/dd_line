@@ -3,6 +3,7 @@
 // product_detail_screen.dart файлынан бөлүнүп чыгарылды.
 // ══════════════════════════════════════════════════════
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -190,11 +191,22 @@ class _ComplaintSheetState extends State<ComplaintSheet> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    // Айнек (glass) стили: тунук кара/ак фон + бүдөмүк арткы план
+    final bg = isDark
+        ? Colors.black.withOpacity(0.55)
+        : Colors.white.withOpacity(0.80);
     final textColor = isDark ? Colors.white : Colors.black87;
-    final subColor = isDark ? Colors.white54 : AppColors.grey500;
-    final fillColor = isDark ? const Color(0xFF2C2C2C) : const Color(0xFFF5F5F5);
-    final handleColor = isDark ? const Color(0xFF3A3A3A) : Colors.grey[300]!;
+    final subColor = isDark ? Colors.white60 : AppColors.grey500;
+    final fillColor = isDark
+        ? Colors.white.withOpacity(0.08)
+        : Colors.black.withOpacity(0.05);
+    final handleColor = isDark
+        ? Colors.white.withOpacity(0.30)
+        : Colors.black.withOpacity(0.25);
+    final borderColor = isDark
+        ? Colors.white.withOpacity(0.12)
+        : Colors.black.withOpacity(0.08);
+    const sheetRadius = BorderRadius.vertical(top: Radius.circular(24));
 
     final mq = MediaQuery.of(context);
     // Тактайча экрандын эң көп дегенде 80% бийиктигин ээлейт
@@ -205,10 +217,15 @@ class _ComplaintSheetState extends State<ComplaintSheet> {
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxH),
-        child: Container(
+        child: ClipRRect(
+          borderRadius: sheetRadius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Container(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: sheetRadius,
+          border: Border(top: BorderSide(color: borderColor), left: BorderSide(color: borderColor), right: BorderSide(color: borderColor)),
         ),
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
         child: SingleChildScrollView(
@@ -551,7 +568,9 @@ class _ComplaintSheetState extends State<ComplaintSheet> {
             ],
           ),
         ),
-      )),
+      ),
+          ),
+        )),
     );
   }
 }

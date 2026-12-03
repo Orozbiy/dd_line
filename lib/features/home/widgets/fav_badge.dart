@@ -8,19 +8,30 @@ class FavBadge extends StatelessWidget {
   final int count;
   final bool active;
 
-  const FavBadge({super.key, required this.count, required this.active});
+  /// Иконканын түсү (берилбесе: active ? ак : subText).
+  final Color? iconColor;
+
+  /// Толтурулган жүрөкчө (берилбесе: active менен бирдей).
+  final bool? filled;
+
+  const FavBadge({
+    super.key,
+    required this.count,
+    required this.active,
+    this.iconColor,
+    this.filled,
+  });
 
   @override
   Widget build(BuildContext context) {
     final p = DDPalette.of(context);
+    final isFilled = filled ?? active;
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // ── Жүрөкчө иконасы: активдүү болсо ак (кызгылт сары пилюля
-        // фонунун үстүндө), болбосо палитранын субтексти ──
         Icon(
-          active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-          color: active ? Colors.white : p.subText,
+          isFilled ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+          color: iconColor ?? (active ? Colors.white : p.subText),
           size: 23,
         ),
 
